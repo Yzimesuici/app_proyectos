@@ -1,7 +1,5 @@
-import 'dart:convert';
 import 'home_screen.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -30,55 +28,33 @@ class _LoginScreenState extends State<LoginScreen> {
       _isLoading = true;
     });
 
-    try {
-      final url = Uri.parse('http://127.0.0.1/with_time_api/login.php');
+    // Simulamos un pequeño retraso de carga para que se sienta natural
+    await Future.delayed(const Duration(milliseconds: 600));
 
-      final response = await http.post(
-        url,
-        body: {
-          'correo': correo,
-          'contrasena': contrasena,
-        },
-      );
+    // Creamos datos simulados del usuario basados en lo que ingresó
+    final userData = {
+      'nombre': correo.contains('@') ? correo.split('@')[0] : correo,
+      'correo': correo,
+    };
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
+    setState(() {
+      _isLoading = false;
+    });
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(data['message'])),
-        );
-
-        if (data['success'] == true) {
-          final userData = data['user'];
-
-          Navigator.pushReplacement(
-            context,
-            MaterialPageRoute(
-              builder: (context) => HomeScreen(userData: userData),
-            ),
-          );
-        }
-      } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Error de conexión con el servidor')),
-        );
-      }
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e')),
-      );
-    } finally {
-      setState(() {
-        _isLoading = false;
-      });
-    }
+    // Navegamos directamente a la pantalla principal pasando el usuario simulado
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (context) => HomeScreen(userData: userData),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('With Time - Login'),
+        title: const Text('With Time - Login (Modo Local)'),
       ),
       body: Padding(
         padding: const EdgeInsets.all(16.0),

@@ -9,7 +9,7 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _correoController = TextEditingController();
+  final _correoController = TextEditingController(text: 'admin');
   final _contrasenaController = TextEditingController();
   bool _isLoading = false;
 
@@ -28,20 +28,18 @@ class _LoginScreenState extends State<LoginScreen> {
       _isLoading = true;
     });
 
-    // Simulamos un pequeño retraso de carga para que se sienta natural
     await Future.delayed(const Duration(milliseconds: 600));
 
-    // Creamos datos simulados del usuario basados en lo que ingresó
     final userData = {
-      'nombre': correo.contains('@') ? correo.split('@')[0] : correo,
+      'nombre': correo,
       'correo': correo,
+      'contrasena': contrasena,
     };
 
     setState(() {
       _isLoading = false;
     });
 
-    // Navegamos directamente a la pantalla principal pasando el usuario simulado
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
@@ -52,52 +50,143 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    const Color vermilionPrimary = Color(0xFFFF640A);
+    const Color vermilionLight = Color(0xFFFFB26D);
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('With Time - Login (Modo Local)'),
-      ),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Center(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                const Text(
-                  'Iniciar Sesión',
-                  style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold),
+      backgroundColor: Colors.black,
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              // Logo de la app arriba
+              Image.asset(
+                'assets/logo.png',
+                height: 90,
+                errorBuilder: (context, error, stackTrace) {
+                  return const Icon(
+                    Icons.hourglass_bottom,
+                    size: 80,
+                    color: vermilionPrimary,
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'With Time',
+                style: TextStyle(
+                  fontSize: 26,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
                 ),
-                const SizedBox(height: 30),
-                TextField(
-                  controller: _correoController,
-                  decoration: const InputDecoration(
-                    labelText: 'Correo electrónico',
-                    border: OutlineInputBorder(),
+              ),
+              const SizedBox(height: 40),
+
+              // Contenedor principal con borde que agrupa los campos imitando la referencia
+              Container(
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.grey.shade700, width: 1.5),
+                  borderRadius: BorderRadius.circular(8),
+                  color: Colors.black54,
+                ),
+                child: Column(
+                  children: [
+                    // Fila de Usuario
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.person, color: Colors.blueAccent, size: 28),
+                          const SizedBox(width: 16),
+                          const SizedBox(
+                            width: 110,
+                            child: Text(
+                              'User Name',
+                              style: TextStyle(
+                                color: Colors.grey,
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: TextField(
+                              controller: _correoController,
+                              style: const TextStyle(color: Colors.white, fontSize: 18),
+                              decoration: const InputDecoration(
+                                border: InputBorder.none,
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1, color: Colors.grey),
+                    // Fila de Contraseña
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.vpn_key, color: Colors.blueAccent, size: 28),
+                          const SizedBox(width: 16),
+                          const SizedBox(
+                            width: 110,
+                            child: Text(
+                              'Password',
+                              style: TextStyle(
+                                color: Colors.grey,
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: TextField(
+                              controller: _contrasenaController,
+                              style: const TextStyle(color: Colors.white, fontSize: 18),
+                              obscureText: true,
+                              decoration: const InputDecoration(
+                                border: InputBorder.none,
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 40),
+
+              // Botón Login
+              SizedBox(
+                width: double.infinity,
+                height: 55,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF00B0FF),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
                   ),
-                  keyboardType: TextInputType.emailAddress,
-                ),
-                const SizedBox(height: 16),
-                TextField(
-                  controller: _contrasenaController,
-                  decoration: const InputDecoration(
-                    labelText: 'Contraseña',
-                    border: OutlineInputBorder(),
-                  ),
-                  obscureText: true,
-                ),
-                const SizedBox(height: 24),
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: ElevatedButton(
-                    onPressed: _isLoading ? null : _iniciarSesion,
-                    child: _isLoading
-                        ? const CircularProgressIndicator(color: Colors.white)
-                        : const Text('Entrar', style: TextStyle(fontSize: 18)),
+                  onPressed: _isLoading ? null : _iniciarSesion,
+                  child: _isLoading
+                      ? const CircularProgressIndicator(color: Colors.white)
+                      : const Text(
+                    'Login',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

@@ -17,10 +17,8 @@ class HomeScreen extends StatelessWidget {
     final String userEmail = userData['correo'] ?? '';
     final String userPassword = userData['contrasena'] ?? '';
 
-    // Contraseña enmascarada con asteriscos
-    final String maskedPassword = userPassword.isNotEmpty
-        ? '*' * userPassword.length
-        : '*****';
+    // Mostramos una máscara fija y limpia en lugar de los 60 caracteres del hash de Bcrypt
+    final String maskedPassword = userPassword.isNotEmpty ? '********' : '*****';
 
     const Color vermilionPrimary = Color(0xFFFF640A);
     const Color vermilionLight = Color(0xFFFFB26D);

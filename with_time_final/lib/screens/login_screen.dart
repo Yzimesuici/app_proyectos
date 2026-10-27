@@ -1,5 +1,6 @@
 import 'home_screen.dart';
 import 'package:flutter/material.dart';
+import 'package:bcrypt/bcrypt.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -12,6 +13,9 @@ class _LoginScreenState extends State<LoginScreen> {
   final _correoController = TextEditingController(text: 'admin');
   final _contrasenaController = TextEditingController();
   bool _isLoading = false;
+
+  // Hash predefinido para el usuario admin (contraseña: asdf)
+  final String _adminHash = r'$2a$10$.E/hQZk/5dcNfLlVGOPlWOiRBndY11bqx7S0Y1CxESXOykMIvzlfm';
 
   Future<void> _iniciarSesion() async {
     final correo = _correoController.text.trim();
@@ -30,10 +34,34 @@ class _LoginScreenState extends State<LoginScreen> {
 
     await Future.delayed(const Duration(milliseconds: 600));
 
+    // Validar estrictamente si es el usuario admin y si la contraseña coincide con el hash de Bcrypt
+    bool esValido = false;
+    if (correo == 'admin' && BCrypt.checkpw(contrasena, _adminHash)) {
+      esValido = true;
+    }
+
+    if (!esValido) {
+      setState(() {
+        _isLoading = false;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Credenciales incorrectas')),
+      );
+      return;
+    }
+
+    // Mostrar en la terminal los datos correctos
+    print('========================================');
+    print('USUARIO: $correo');
+    print('CONTRASEÑA ORIGINAL: $contrasena');
+    print('CONTRASEÑA ENCRIPTADA (BCRYPT): $_adminHash');
+    print('========================================');
+
     final userData = {
       'nombre': correo,
       'correo': correo,
-      'contrasena': contrasena,
+      'contrasena_original': contrasena,
+      'contrasena': _adminHash,
     };
 
     setState(() {
@@ -50,9 +78,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const Color vermilionPrimary = Color(0xFFFF640A);
-    const Color vermilionLight = Color(0xFFFFB26D);
-
     return Scaffold(
       backgroundColor: Colors.black,
       body: Center(
@@ -61,7 +86,6 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Logo de la app arriba
               Image.asset(
                 'assets/logo.png',
                 height: 90,
@@ -69,7 +93,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   return const Icon(
                     Icons.hourglass_bottom,
                     size: 80,
-                    color: vermilionPrimary,
+                    color: Color(0xFFFF640A),
                   );
                 },
               ),
@@ -83,8 +107,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
               const SizedBox(height: 40),
-
-              // Contenedor principal con borde que agrupa los campos imitando la referencia
               Container(
                 decoration: BoxDecoration(
                   border: Border.all(color: Colors.grey.shade700, width: 1.5),
@@ -93,7 +115,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 child: Column(
                   children: [
-                    // Fila de Usuario
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
                       child: Row(
@@ -125,7 +146,6 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                     ),
                     const Divider(height: 1, color: Colors.grey),
-                    // Fila de Contraseña
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
                       child: Row(
@@ -161,8 +181,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
               const SizedBox(height: 40),
-
-              // Botón Login
               SizedBox(
                 width: double.infinity,
                 height: 55,

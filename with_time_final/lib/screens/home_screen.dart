@@ -15,80 +15,139 @@ class HomeScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final String userName = userData['nombre'] ?? 'Usuario';
     final String userEmail = userData['correo'] ?? '';
+    final String userPassword = userData['contrasena'] ?? '';
+
+    // Contraseña enmascarada con asteriscos
+    final String maskedPassword = userPassword.isNotEmpty
+        ? '*' * userPassword.length
+        : '*****';
+
+    const Color vermilionPrimary = Color(0xFFFF640A);
+    const Color vermilionLight = Color(0xFFFFB26D);
 
     return Scaffold(
+      backgroundColor: Colors.black,
       appBar: AppBar(
-        title: Text('Bienvenido, $userName'),
+        backgroundColor: Colors.black,
+        title: const Text(
+          'Panel Principal',
+          style: TextStyle(color: vermilionLight),
+        ),
+        iconTheme: const IconThemeData(color: vermilionLight),
       ),
       body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24.0),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(
-                Icons.timer,
-                size: 80,
-                color: Colors.blue,
+              Image.asset(
+                'assets/logo.png',
+                height: 100,
+                errorBuilder: (context, error, stackTrace) {
+                  return const Icon(
+                    Icons.hourglass_bottom,
+                    size: 90,
+                    color: vermilionPrimary,
+                  );
+                },
               ),
-              const SizedBox(height: 16),
-              const Text(
-                'Panel Principal de With Time',
-                style: TextStyle(
-                  fontSize: 22,
+              const SizedBox(height: 30),
+              Text(
+                'Nombre: $userName',
+                style: const TextStyle(
+                  fontSize: 20,
                   fontWeight: FontWeight.bold,
+                  color: Colors.white,
                 ),
               ),
               const SizedBox(height: 8),
               Text(
-                'Correo: $userEmail',
-                style: TextStyle(
+                'Correo electronico: $userEmail',
+                style: const TextStyle(
                   fontSize: 16,
-                  color: Colors.grey[700],
+                  color: vermilionLight,
                 ),
               ),
-              const SizedBox(height: 32),
-
-              // Botón Gestionar Alarmas
-              ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => AlarmScreen(userData: userData),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.alarm),
-                label: const Text('Gestionar Alarmas'),
+              const SizedBox(height: 8),
+              Text(
+                'Contraseña: $maskedPassword',
+                style: const TextStyle(
+                  fontSize: 16,
+                  color: vermilionLight,
+                ),
               ),
-              const SizedBox(height: 12),
-
-              // Botón Ver Calendario
-              ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => CalendarScreen(userData: userData),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.calendar_month),
-                label: const Text('Ver Calendario'),
+              const SizedBox(height: 35),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: vermilionPrimary,
+                    foregroundColor: Colors.black,
+                  ),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => AlarmScreen(userData: userData),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.alarm),
+                  label: const Text(
+                    'Gestionar Alarmas',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                ),
               ),
-              const SizedBox(height: 12),
-
-              // Botón Seleccionar Ubicación (Abre el Mapa)
-              ElevatedButton.icon(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(builder: (context) => const UbicacionScreen()),
-                  );
-                },
-                icon: const Icon(Icons.map),
-                label: const Text('Seleccionar Ubicación'),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: vermilionPrimary,
+                    foregroundColor: Colors.black,
+                  ),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => CalendarScreen(userData: userData),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.calendar_month),
+                  label: const Text(
+                    'Ver Calendario',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: vermilionPrimary,
+                    foregroundColor: Colors.black,
+                  ),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const UbicacionScreen(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.map),
+                  label: const Text(
+                    'Seleccionar Ubicación',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                ),
               ),
             ],
           ),

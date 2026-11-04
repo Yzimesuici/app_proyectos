@@ -1,8 +1,7 @@
 import 'dart:convert';
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:bcrypt/bcrypt.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'home_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -16,12 +15,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _usuarioController = TextEditingController();
   final _contrasenaController = TextEditingController();
   bool _isLoading = false;
-
-  // Obtener la ruta del archivo JSON local para los usuarios
-  Future<File> _getArchivoUsuarios() async {
-    final directorio = await getApplicationDocumentsDirectory();
-    return File('${directorio.path}/usuarios_registrados.json');
-  }
 
   Future<void> _registrarUsuario() async {
     final usuario = _usuarioController.text.trim();
@@ -38,17 +31,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _isLoading = true;
     });
 
-    // 1. Encriptar la contraseña con Bcrypt
+    // Encriptar la contraseña con Bcrypt
     final hashedPassword = BCrypt.hashpw(contrasena, BCrypt.gensalt());
 
     try {
-      // 2. Leer o crear el archivo JSON local de usuarios
-      final archivo = await _getArchivoUsuarios();
-      List<dynamic> listaUsuarios = [];
+      // Usar SharedPreferences (compatible con Web y Android)
+      final prefs = await SharedPreferences.getInstance();
+      final String? usuariosString = prefs.getString('usuarios_registrados');
 
-      if (await archivo.exists()) {
-        final contenido = await archivo.readAsString();
-        listaUsuarios = jsonDecode(contenido);
+      List<dynamic> listaUsuarios = [];
+      if (usuariosString != null) {
+        listaUsuarios = jsonDecode(usuariosString);
       }
 
       // Verificar si el usuario ya existe
@@ -69,15 +62,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
         "pass": hashedPassword,
       });
 
-      // Guardar la lista actualizada en el archivo JSON local
-      await archivo.writeAsString(jsonEncode(listaUsuarios));
+      // Guardar la lista actualizada como un JSON en String
+      await prefs.setString('usuarios_registrados', jsonEncode(listaUsuarios));
 
     } catch (e) {
       setState(() {
         _isLoading = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error al guardar en el JSON local: $e')),
+        SnackBar(content: Text('Error al guardar localmente: $e')),
       );
       return;
     }
@@ -86,20 +79,19 @@ class _RegisterScreenState extends State<RegisterScreen> {
       _isLoading = false;
     });
 
-    // Datos para la pantalla principal
     final userData = {
       'nombre': usuario,
       'correo': usuario,
       'contrasena': hashedPassword,
     };
 
-    // 3. Mandar al usuario directamente a la pantalla de inicio y limpiar la pantalla de registro
+    // Redirigir a la pantalla principal y limpiar el historial de navegación
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(
         builder: (context) => HomeScreen(userData: userData),
       ),
-          (route) => false, // Elimina el historial para que no pueda regresar al login con el botón de "atrás"
+          (route) => false,
     );
   }
 

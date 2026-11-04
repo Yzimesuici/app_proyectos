@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:table_calendar/table_calendar.dart';
+import 'package:intl/date_symbol_data_local.dart'; // <-- 1. Importar esto
 
 class CalendarScreen extends StatefulWidget {
   final Map<String, dynamic> userData;
@@ -13,183 +14,263 @@ class CalendarScreen extends StatefulWidget {
 }
 
 class _CalendarScreenState extends State<CalendarScreen> {
-  CalendarFormat _calendarFormat = CalendarFormat.month;
-  DateTime _focusedDay = DateTime.now();
-  DateTime? _selectedDay;
-  Map<DateTime, List<dynamic>> _events = {};
+  Map<DateTime, List<dynamic>> _festivosMap = {};
   bool _isLoading = true;
+
+  CalendarFormat _calendarFormat = CalendarFormat.month;
+  DateTime _focusedDay = DateTime(2026, 9, 30);
+  DateTime _selectedDay = DateTime(2026, 9, 30);
+
+  List<dynamic> _festivosDelDiaSeleccionado = [];
 
   @override
   void initState() {
     super.initState();
-    _selectedDay = _focusedDay;
-    _cargarEventos();
+    // 2. Inicializar los datos de fecha en español antes de cargar nada
+    initializeDateFormatting('es_ES', null).then((_) {
+      _cargarDiasFestivos();
+    });
   }
 
-  Future<void> _cargarEventos() async {
+  Future<void> _cargarDiasFestivos() async {
     try {
-      final url = Uri.parse('http://127.0.0.1/with_time_api/obtener_eventos.php');
-      final response = await http.post(
-        url,
-        body: {'id_usuario': widget.userData['id'].toString()},
-      );
+      final url = Uri.parse('https://date.nager.at/api/v3/PublicHolidays/2026/MX');
+      final response = await http.get(url);
 
       if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data['success'] == true) {
-          Map<DateTime, List<dynamic>> loadedEvents = {};
-          for (var evento in data['eventos']) {
-            DateTime fecha = DateTime.parse(evento['fecha_evento']);
-            DateTime normalizedDate = DateTime(fecha.year, fecha.month, fecha.day);
+        List<dynamic> data = jsonDecode(response.body);
+        Map<DateTime, List<dynamic>> tempMap = {};
 
-            if (loadedEvents[normalizedDate] == null) {
-              loadedEvents[normalizedDate] = [];
-            }
-            loadedEvents[normalizedDate]!.add(evento);
+        for (var item in data) {
+          DateTime fechaParsed = DateTime.parse(item['date']);
+          DateTime fechaNormalizada = DateTime(fechaParsed.year, fechaParsed.month, fechaParsed.day);
+
+          if (tempMap[fechaNormalizada] == null) {
+            tempMap[fechaNormalizada] = [];
           }
-
-          setState(() {
-            _events = loadedEvents;
-            _isLoading = false;
-          });
+          tempMap[fechaNormalizada]!.add(item);
         }
+
+        setState(() {
+          _festivosMap = tempMap;
+          _isLoading = false;
+          _actualizarFestivosDelDia(_selectedDay);
+        });
+      } else {
+        setState(() {
+          _isLoading = false;
+        });
       }
     } catch (e) {
       setState(() {
         _isLoading = false;
       });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error al cargar festivos: $e')),
+      );
     }
   }
 
-  List<dynamic> _getEventsForDay(DateTime day) {
-    DateTime normalizedDate = DateTime(day.year, day.month, day.day);
-    return _events[normalizedDate] ?? [];
+  List<dynamic> _getFestivosParaDia(DateTime day) {
+    DateTime fechaNormalizada = DateTime(day.year, day.month, day.day);
+    return _festivosMap[fechaNormalizada] ?? [];
   }
 
-  void _mostrarModalCrearEvento() {
-    final tituloController = TextEditingController();
-    final descController = TextEditingController();
-    DateTime fechaSeleccionada = _selectedDay ?? DateTime.now();
-
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Nuevo Evento'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: tituloController,
-                decoration: const InputDecoration(labelText: 'Título del evento'),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: descController,
-                decoration: const InputDecoration(labelText: 'Descripción'),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancelar'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                final titulo = tituloController.text.trim();
-                final descripcion = descController.text.trim();
-                final fechaFormateada = '${fechaSeleccionada.year}-${fechaSeleccionada.month.toString().padLeft(2, '0')}-${fechaSeleccionada.day.toString().padLeft(2, '0')}';
-
-                if (titulo.isEmpty) return;
-
-                final url = Uri.parse('http://127.0.0.1/with_time_api/crear_evento.php');
-                final response = await http.post(
-                  url,
-                  body: {
-                    'id_usuario': widget.userData['id'].toString(),
-                    'titulo': titulo,
-                    'descripcion': descripcion,
-                    'fecha': fechaFormateada,
-                  },
-                );
-
-                if (response.statusCode == 200) {
-                  final data = jsonDecode(response.body);
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(data['message'])),
-                  );
-                  _cargarEventos();
-                }
-              },
-              child: const Text('Guardar'),
-            ),
-          ],
-        );
-      },
-    );
+  void _actualizarFestivosDelDia(DateTime day) {
+    setState(() {
+      _selectedDay = day;
+      _festivosDelDiaSeleccionado = _getFestivosParaDia(day);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    List<dynamic> eventosDelDia = _getEventsForDay(_selectedDay ?? _focusedDay);
+    const Color vermilionPrimary = Color(0xFFFF640A);
+    const Color vermilionLight = Color(0xFFFFB26D);
 
     return Scaffold(
+      backgroundColor: Colors.black,
       appBar: AppBar(
-        title: const Text('Calendario de Eventos'),
+        backgroundColor: Colors.black,
+        title: const Text(
+          'Tu calendario',
+          style: TextStyle(color: vermilionLight, fontWeight: FontWeight.bold),
+        ),
+        iconTheme: const IconThemeData(color: vermilionLight),
       ),
       body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : Column(
-        children: [
-          TableCalendar(
-            firstDay: DateTime.utc(2020, 1, 1),
-            lastDay: DateTime.utc(2030, 12, 31),
-            focusedDay: _focusedDay,
-            calendarFormat: _calendarFormat,
-            selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
-            onDaySelected: (selectedDay, focusedDay) {
-              setState(() {
-                _selectedDay = selectedDay;
-                _focusedDay = focusedDay;
-              });
-            },
-            onFormatChanged: (format) {
-              setState(() {
-                _calendarFormat = format;
-              });
-            },
-            onPageChanged: (focusedDay) {
-              _focusedDay = focusedDay;
-            },
-            eventLoader: _getEventsForDay,
-          ),
-          const SizedBox(height: 8),
-          Expanded(
-            child: eventosDelDia.isEmpty
-                ? const Center(child: Text('No hay eventos para este día.'))
+          ? const Center(child: CircularProgressIndicator(color: vermilionPrimary))
+          : SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              margin: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade900,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.grey.shade800, width: 1.5),
+              ),
+              child: TableCalendar(
+                firstDay: DateTime(2026, 1, 1),
+                lastDay: DateTime(2026, 12, 31),
+                focusedDay: _focusedDay,
+                calendarFormat: _calendarFormat,
+                locale: 'es_ES',
+                headerStyle: const HeaderStyle(
+                  formatButtonVisible: false,
+                  titleCentered: true,
+                  titleTextStyle: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                  leftChevronIcon: Icon(Icons.chevron_left, color: vermilionLight),
+                  rightChevronIcon: Icon(Icons.chevron_right, color: vermilionLight),
+                ),
+                daysOfWeekStyle: const DaysOfWeekStyle(
+                  weekdayStyle: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold),
+                  weekendStyle: TextStyle(color: vermilionLight, fontWeight: FontWeight.bold),
+                ),
+                calendarStyle: CalendarStyle(
+                  defaultTextStyle: const TextStyle(color: Colors.white),
+                  weekendTextStyle: const TextStyle(color: vermilionLight),
+                  outsideTextStyle: TextStyle(color: Colors.grey.shade700),
+                  selectedDecoration: const BoxDecoration(
+                    color: vermilionPrimary,
+                    shape: BoxShape.circle,
+                  ),
+                  todayDecoration: BoxDecoration(
+                    color: vermilionPrimary.withOpacity(0.4),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
+                onDaySelected: (selectedDay, focusedDay) {
+                  setState(() {
+                    _focusedDay = focusedDay;
+                  });
+                  _actualizarFestivosDelDia(selectedDay);
+                },
+                onFormatChanged: (format) {
+                  setState(() {
+                    _calendarFormat = format;
+                  });
+                },
+                onPageChanged: (focusedDay) {
+                  _focusedDay = focusedDay;
+                },
+                eventLoader: _getFestivosParaDia,
+                calendarBuilders: CalendarBuilders(
+                  markerBuilder: (context, date, events) {
+                    if (events.isNotEmpty) {
+                      return Positioned(
+                        bottom: 1,
+                        child: Container(
+                          width: 6,
+                          height: 6,
+                          decoration: const BoxDecoration(
+                            color: vermilionPrimary,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      );
+                    }
+                    return null;
+                  },
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 10.0),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '${_selectedDay.day} de ${_obtenerNombreMes(_selectedDay.month)} del ${_selectedDay.year}',
+                    style: const TextStyle(
+                      color: vermilionLight,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  Text(
+                    '${_festivosDelDiaSeleccionado.length} festivos',
+                    style: TextStyle(color: Colors.grey.shade400, fontSize: 14),
+                  ),
+                ],
+              ),
+            ),
+            _festivosDelDiaSeleccionado.isEmpty
+                ? Padding(
+              padding: const EdgeInsets.all(30.0),
+              child: Center(
+                child: Text(
+                  'No hay días festivos en esta fecha.',
+                  style: TextStyle(color: Colors.grey.shade600, fontSize: 15),
+                ),
+              ),
+            )
                 : ListView.builder(
-              itemCount: eventosDelDia.length,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _festivosDelDiaSeleccionado.length,
               itemBuilder: (context, index) {
-                final evento = eventosDelDia[index];
-                return Card(
-                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                  child: ListTile(
-                    leading: const Icon(Icons.event, color: Colors.blue),
-                    title: Text(evento['titulo'], style: const TextStyle(fontWeight: FontWeight.bold)),
-                    subtitle: Text(evento['descripcion'] ?? ''),
+                final festivo = _festivosDelDiaSeleccionado[index];
+                return Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade900,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.grey.shade800),
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 4,
+                        height: 40,
+                        decoration: BoxDecoration(
+                          color: vermilionPrimary,
+                          borderRadius: BorderRadius.circular(2),
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              festivo['localName'] ?? '',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              'Tipo: ${festivo['types']?[0] ?? 'Oficial'}',
+                              style: TextStyle(color: Colors.grey.shade400, fontSize: 13),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const Icon(Icons.celebration, color: vermilionLight, size: 28),
+                    ],
                   ),
                 );
               },
             ),
-          ),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _mostrarModalCrearEvento,
-        child: const Icon(Icons.add),
+            const SizedBox(height: 30),
+          ],
+        ),
       ),
     );
+  }
+
+  String _obtenerNombreMes(int mes) {
+    const meses = [
+      'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+      'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'
+    ];
+    return meses[mes - 1];
   }
 }

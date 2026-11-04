@@ -1,6 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
 
 class AlarmScreen extends StatefulWidget {
   final Map<String, dynamic> userData;
@@ -18,32 +19,51 @@ class _AlarmScreenState extends State<AlarmScreen> {
   @override
   void initState() {
     super.initState();
-    _cargarAlarmas();
+    _cargarAlarmasLocales();
   }
 
-  Future<void> _cargarAlarmas() async {
-    try {
-      final url = Uri.parse('http://127.0.0.1/with_time_api/obtener_alarmas.php');
-      final response = await http.post(
-        url,
-        body: {'id_usuario': widget.userData['id'].toString()},
-      );
+  // Obtener la ruta del archivo JSON local en el dispositivo
+  Future<File> _getArchivoAlarmas() async {
+    final directorio = await getApplicationDocumentsDirectory();
+    // Usamos un nombre de archivo único basado en el usuario actual
+    final userId = widget.userData['id'] ?? widget.userData['nombre'] ?? 'usuario';
+    return File('${directorio.path}/alarmas_$userId.json');
+  }
 
-      if (response.statusCode == 200) {
-        final data = jsonDecode(response.body);
-        if (data['success'] == true) {
-          setState(() {
-            _alarmas = data['alarmas'];
-            _isLoading = false;
-          });
-        }
+  // Cargar alarmas desde el archivo JSON
+  Future<void> _cargarAlarmasLocales() async {
+    try {
+      final archivo = await _getArchivoAlarmas();
+      if (await archivo.exists()) {
+        final contenido = await archivo.readAsString();
+        setState(() {
+          _alarmas = jsonDecode(contenido);
+          _isLoading = false;
+        });
+      } else {
+        setState(() {
+          _alarmas = [];
+          _isLoading = false;
+        });
       }
     } catch (e) {
       setState(() {
         _isLoading = false;
       });
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error al cargar alarmas: $e')),
+        SnackBar(content: Text('Error al cargar el JSON local: $e')),
+      );
+    }
+  }
+
+  // Guardar / Modificar la lista completa de alarmas en el archivo JSON
+  Future<void> _guardarAlarmasEnJson() async {
+    try {
+      final archivo = await _getArchivoAlarmas();
+      await archivo.writeAsString(jsonEncode(_alarmas));
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error al modificar el archivo JSON: $e')),
       );
     }
   }
@@ -95,25 +115,26 @@ class _AlarmScreenState extends State<AlarmScreen> {
 
                 if (titulo.isEmpty) return;
 
-                final url = Uri.parse('http://127.0.0.1/with_time_api/crear_alarma.php');
-                final response = await http.post(
-                  url,
-                  body: {
-                    'id_usuario': widget.userData['id'].toString(),
-                    'titulo': titulo,
-                    'hora': horaFormateada,
-                    'fecha': fechaFormateada,
-                  },
-                );
+                // Crear nueva estructura de alarma para el JSON
+                final nuevaAlarma = {
+                  'id': DateTime.now().millisecondsSinceEpoch.toString(),
+                  'titulo': titulo,
+                  'hora_alarma': horaFormateada,
+                  'fecha_alarma': fechaFormateada,
+                  'estado': true,
+                };
 
-                if (response.statusCode == 200) {
-                  final data = jsonDecode(response.body);
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(data['message'])),
-                  );
-                  _cargarAlarmas(); // Recargar lista
-                }
+                setState(() {
+                  _alarmas.add(nuevaAlarma);
+                });
+
+                // Guardar los cambios directamente en el archivo JSON
+                await _guardarAlarmasEnJson();
+
+                Navigator.pop(context);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Alarma guardada en JSON local exitosamente')),
+                );
               },
               child: const Text('Guardar'),
             ),
@@ -123,11 +144,22 @@ class _AlarmScreenState extends State<AlarmScreen> {
     );
   }
 
+  // Método para modificar el estado de una alarma existente y actualizar el JSON
+  Future<void> _cambiarEstadoAlarma(int index, bool valor) async {
+    setState(() {
+      _alarmas[index]['estado'] = valor;
+    });
+    await _guardarAlarmasEnJson();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Alarma modificada en el JSON')),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Gestión de Alarmas'),
+        title: const Text('Gestión de Alarmas (JSON Local)'),
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
@@ -137,16 +169,20 @@ class _AlarmScreenState extends State<AlarmScreen> {
         itemCount: _alarmas.length,
         itemBuilder: (context, index) {
           final alarma = _alarmas[index];
+          bool estadoBool = alarma['estado'] is bool
+              ? alarma['estado']
+              : (alarma['estado'].toString() == '1' || alarma['estado'].toString() == 'true');
+
           return Card(
             margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: ListTile(
               leading: const Icon(Icons.alarm, color: Colors.blue, size: 30),
-              title: Text(alarma['titulo'], style: const TextStyle(fontWeight: FontWeight.bold)),
+              title: Text(alarma['titulo'] ?? '', style: const TextStyle(fontWeight: FontWeight.bold)),
               subtitle: Text('Hora: ${alarma['hora_alarma']} | Fecha: ${alarma['fecha_alarma']}'),
               trailing: Switch(
-                value: alarma['estado'].toString() == '1',
+                value: estadoBool,
                 onChanged: (bool value) {
-                  // Aquí puedes implementar la lógica para activar/desactivar en el futuro
+                  _cambiarEstadoAlarma(index, value);
                 },
               ),
             ),

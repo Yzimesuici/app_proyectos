@@ -17,7 +17,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _contrasenaController = TextEditingController();
   bool _isLoading = false;
 
-  // Lista base con usuarios por defecto + los que se carguen del JSON local (sin < > para evitar errores)
+  // Lista base con usuarios por defecto + los que se carguen del JSON local
   final _usuariosPermitidos = [
     {
       "username": "admin",
@@ -40,7 +40,7 @@ class _LoginScreenState extends State<LoginScreen> {
       final List<dynamic> listaDecodificada = jsonDecode(usuariosString);
       setState(() {
         for (var u in listaDecodificada) {
-          // Evitar duplicados si ya existe el admin
+          // Evitar duplicados
           if (!_usuariosPermitidos.any((element) => element['username'] == u['username'])) {
             _usuariosPermitidos.add({
               "username": u['username'].toString(),
@@ -128,28 +128,102 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
+              Image.asset(
+                'assets/logo.png',
+                height: 90,
+                errorBuilder: (context, error, stackTrace) {
+                  return const Icon(
+                    Icons.hourglass_bottom,
+                    size: 80,
+                    color: Color(0xFFFF640A),
+                  );
+                },
+              ),
+              const SizedBox(height: 16),
               const Text(
                 'With Time',
                 style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: Colors.white),
               ),
               const SizedBox(height: 40),
-              TextField(
-                controller: _correoController,
-                style: const TextStyle(color: Colors.white),
-                decoration: const InputDecoration(labelText: 'Usuario', labelStyle: TextStyle(color: Colors.grey)),
-              ),
-              const SizedBox(height: 20),
-              TextField(
-                controller: _contrasenaController,
-                style: const TextStyle(color: Colors.white),
-                obscureText: true,
-                decoration: const InputDecoration(labelText: 'Contraseña', labelStyle: TextStyle(color: Colors.grey)),
+              Container(
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.grey.shade700, width: 1.5),
+                  borderRadius: BorderRadius.circular(8),
+                  color: Colors.black54,
+                ),
+                child: Column(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.person, color: Colors.blueAccent, size: 28),
+                          const SizedBox(width: 16),
+                          const SizedBox(
+                            width: 110,
+                            child: Text(
+                              'User Name',
+                              style: TextStyle(color: Colors.grey, fontSize: 18, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          Expanded(
+                            child: TextField(
+                              controller: _correoController,
+                              style: const TextStyle(color: Colors.white, fontSize: 18),
+                              decoration: const InputDecoration(border: InputBorder.none, isDense: true),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(height: 1, color: Colors.grey),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.vpn_key, color: Colors.blueAccent, size: 28),
+                          const SizedBox(width: 16),
+                          const SizedBox(
+                            width: 110,
+                            child: Text(
+                              'Password',
+                              style: TextStyle(color: Colors.grey, fontSize: 18, fontWeight: FontWeight.bold),
+                            ),
+                          ),
+                          Expanded(
+                            child: TextField(
+                              controller: _contrasenaController,
+                              style: const TextStyle(color: Colors.white, fontSize: 18),
+                              obscureText: true,
+                              decoration: const InputDecoration(border: InputBorder.none, isDense: true),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: 40),
-              ElevatedButton(
-                onPressed: _isLoading ? null : _iniciarSesion,
-                child: _isLoading ? const CircularProgressIndicator() : const Text('Login'),
+              SizedBox(
+                width: double.infinity,
+                height: 55,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF00B0FF),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  ),
+                  onPressed: _isLoading ? null : _iniciarSesion,
+                  child: _isLoading
+                      ? const CircularProgressIndicator(color: Colors.white)
+                      : const Text(
+                    'Login',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                ),
               ),
+              const SizedBox(height: 20),
               TextButton(
                 onPressed: () async {
                   await Navigator.push(
@@ -159,7 +233,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   // Recargar usuarios al volver del registro
                   _cargarUsuariosLocales();
                 },
-                child: const Text('¿No tienes cuenta? Regístrate aquí', style: TextStyle(color: vermilionLight)),
+                child: const Text(
+                  '¿No tienes cuenta? Regístrate aquí',
+                  style: TextStyle(color: vermilionLight, fontSize: 16),
+                ),
               ),
             ],
           ),

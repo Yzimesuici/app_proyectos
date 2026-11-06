@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'alarm_screen.dart';
 import 'calendar_screen.dart';
 import 'ubicacion_screen.dart';
+import 'api_test_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   final Map<String, dynamic> userData;
@@ -143,6 +144,32 @@ class HomeScreen extends StatelessWidget {
                   icon: const Icon(Icons.map),
                   label: const Text(
                     'Seleccionar Ubicación',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // --- 2. NUEVO BOTÓN PARA LA PRUEBA DINÁMICA DE LA API ---
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton.icon(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.blueAccent, // Color distintivo para la prueba API
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const ApiTestScreen(),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.api),
+                  label: const Text(
+                    'Prueba Dinámica API (GET)',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                 ),

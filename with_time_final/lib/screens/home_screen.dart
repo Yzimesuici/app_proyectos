@@ -2,15 +2,70 @@ import 'package:flutter/material.dart';
 import 'alarm_screen.dart';
 import 'calendar_screen.dart';
 import 'ubicacion_screen.dart';
-import 'api_test_screen.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   final Map<String, dynamic> userData;
 
-  const HomeScreen({
-    Key? key,
-    required this.userData,
-  }) : super(key: key);
+  const HomeScreen({super.key, required this.userData});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  int _currentIndex = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    // Lista de pantallas asociadas a la barra de navegación inferior
+    final List<Widget> _screens = [
+      _HomeTabContent(userData: widget.userData),
+      CalendarScreen(userData: widget.userData),
+      AlarmScreen(userData: widget.userData),
+
+    ];
+
+    const Color vermilionPrimary = Color(0xFFFF640A);
+    const Color vermilionLight = Color(0xFFFFB26D);
+
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: _screens[_currentIndex], // Muestra la pantalla activa según el índice
+      bottomNavigationBar: BottomNavigationBar(
+        backgroundColor: Colors.grey.shade900,
+        selectedItemColor: vermilionPrimary,
+        unselectedItemColor: Colors.grey,
+        currentIndex: _currentIndex,
+        type: BottomNavigationBarType.fixed,
+        onTap: (index) {
+          setState(() {
+            _currentIndex = index; // Actualiza la pestaña seleccionada
+          });
+        },
+        items: const [
+          BottomNavigationBarItem(
+            icon: Icon(Icons.home),
+            label: 'Inicio',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.calendar_month),
+            label: 'Calendario',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.alarm),
+            label: 'Alarmas',
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// Widget interno que dibuja el diseño visual de la pestaña "Inicio"
+class _HomeTabContent extends StatelessWidget {
+  final Map<String, dynamic> userData;
+
+  const _HomeTabContent({required this.userData});
 
   @override
   Widget build(BuildContext context) {
@@ -18,7 +73,7 @@ class HomeScreen extends StatelessWidget {
     final String userEmail = userData['correo'] ?? '';
     final String userPassword = userData['contrasena'] ?? '';
 
-    // Mostramos una máscara fija y limpia en lugar de los 60 caracteres del hash de Bcrypt
+    // Máscara limpia para proteger la visualización de la contraseña cifrada
     final String maskedPassword = userPassword.isNotEmpty ? '********' : '*****';
 
     const Color vermilionPrimary = Color(0xFFFF640A);
@@ -32,7 +87,6 @@ class HomeScreen extends StatelessWidget {
           'Panel Principal',
           style: TextStyle(color: vermilionLight),
         ),
-        iconTheme: const IconThemeData(color: vermilionLight),
       ),
       body: Center(
         child: SingleChildScrollView(
@@ -62,7 +116,7 @@ class HomeScreen extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                'Correo electronico: $userEmail',
+                'Correo electrónico: $userEmail',
                 style: const TextStyle(
                   fontSize: 16,
                   color: vermilionLight,
@@ -89,54 +143,6 @@ class HomeScreen extends StatelessWidget {
                     Navigator.push(
                       context,
                       MaterialPageRoute(
-                        builder: (context) => AlarmScreen(userData: userData),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.alarm),
-                  label: const Text(
-                    'Gestionar Alarmas',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: vermilionPrimary,
-                    foregroundColor: Colors.black,
-                  ),
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => CalendarScreen(userData: userData),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.calendar_month),
-                  label: const Text(
-                    'Ver Calendario',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: vermilionPrimary,
-                    foregroundColor: Colors.black,
-                  ),
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
                         builder: (context) => const UbicacionScreen(),
                       ),
                     );
@@ -148,32 +154,6 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(height: 16),
-
-              // --- 2. NUEVO BOTÓN PARA LA PRUEBA DINÁMICA DE LA API ---
-              SizedBox(
-                width: double.infinity,
-                height: 50,
-                child: ElevatedButton.icon(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: Colors.blueAccent, // Color distintivo para la prueba API
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const ApiTestScreen(),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.api),
-                  label: const Text(
-                    'Prueba Dinámica API (GET)',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
             ],
           ),
         ),
@@ -181,3 +161,4 @@ class HomeScreen extends StatelessWidget {
     );
   }
 }
+

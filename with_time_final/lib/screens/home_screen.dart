@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:sensors_plus/sensors_plus.dart';
 import 'alarm_screen.dart';
 import 'calendar_screen.dart';
 import 'ubicacion_screen.dart';
@@ -12,25 +14,67 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   int _currentIndex = 0;
+
+  late AnimationController _clockController;
+  late List<Widget> _screens;
+
+  // Variables para el Sensor de Movimiento (Acelerómetro)
+  StreamSubscription<AccelerometerEvent>? _accelerometerSubscription;
+  final ValueNotifier<double> _sensorExtraRotation = ValueNotifier<double>(0.0);
+
+  @override
+  void initState() {
+    super.initState();
+
+    // Controlador base del reloj (12 segundos por vuelta)
+    _clockController = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 12),
+    )..repeat();
+
+    // --- ESCUCHANDO EL SENSOR FÍSICO DEL CELULAR ---
+    _accelerometerSubscription = accelerometerEvents.listen((AccelerometerEvent event) {
+      // Detectamos la fuerza de movimiento en los ejes X e Y (cuando inclinas oagitas el teléfono)
+      double fuerzaMovimiento = event.x.abs() + event.y.abs();
+
+      if (fuerzaMovimiento > 2.0) {
+        // Acumulamos velocidad extra en el rectángulo según qué tan rápido muevas el cel
+        _sensorExtraRotation.value += fuerzaMovimiento * 0.02;
+      }
+    });
+
+    // Inicializamos las pantallas pasando el controlador y el sensor
+    _screens = [
+      _HomeTabContent(
+        userData: widget.userData,
+        clockController: _clockController,
+        sensorExtraRotation: _sensorExtraRotation,
+      ),
+      CalendarScreen(userData: widget.userData),
+      AlarmScreen(userData: widget.userData),
+    ];
+  }
+
+  @override
+  void dispose() {
+    _accelerometerSubscription?.cancel(); // Apagar el sensor al salir
+    _sensorExtraRotation.dispose();
+    _clockController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    // Lista de pantallas asociadas a la barra de navegación inferior
-    final List<Widget> _screens = [
-      _HomeTabContent(userData: widget.userData),
-      CalendarScreen(userData: widget.userData),
-      AlarmScreen(userData: widget.userData),
-
-    ];
-
     const Color vermilionPrimary = Color(0xFFFF640A);
-    const Color vermilionLight = Color(0xFFFFB26D);
 
     return Scaffold(
       backgroundColor: Colors.black,
-      body: _screens[_currentIndex], // Muestra la pantalla activa según el índice
+      body: IndexedStack(
+        index: _currentIndex,
+        children: _screens,
+      ),
       bottomNavigationBar: BottomNavigationBar(
         backgroundColor: Colors.grey.shade900,
         selectedItemColor: vermilionPrimary,
@@ -39,7 +83,7 @@ class _HomeScreenState extends State<HomeScreen> {
         type: BottomNavigationBarType.fixed,
         onTap: (index) {
           setState(() {
-            _currentIndex = index; // Actualiza la pestaña seleccionada
+            _currentIndex = index;
           });
         },
         items: const [
@@ -61,19 +105,23 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-// Widget interno que dibuja el diseño visual de la pestaña "Inicio"
+// Widget interno de la pestaña de Inicio
 class _HomeTabContent extends StatelessWidget {
   final Map<String, dynamic> userData;
+  final AnimationController clockController;
+  final ValueNotifier<double> sensorExtraRotation;
 
-  const _HomeTabContent({required this.userData});
+  const _HomeTabContent({
+    required this.userData,
+    required this.clockController,
+    required this.sensorExtraRotation,
+  });
 
   @override
   Widget build(BuildContext context) {
     final String userName = userData['nombre'] ?? 'Usuario';
     final String userEmail = userData['correo'] ?? '';
     final String userPassword = userData['contrasena'] ?? '';
-
-    // Máscara limpia para proteger la visualización de la contraseña cifrada
     final String maskedPassword = userPassword.isNotEmpty ? '********' : '*****';
 
     const Color vermilionPrimary = Color(0xFFFF640A);
@@ -83,10 +131,68 @@ class _HomeTabContent extends StatelessWidget {
       backgroundColor: Colors.black,
       appBar: AppBar(
         backgroundColor: Colors.black,
-        title: const Text(
-          'Panel Principal',
-          style: TextStyle(color: vermilionLight),
+        elevation: 0,
+        leadingWidth: 160,
+        leading: Padding(
+          padding: const EdgeInsets.only(left: 12.0),
+          child: AnimatedBuilder(
+            // Sincronizamos la animación del reloj Y los eventos del sensor físico
+            animation: Listenable.merge([clockController, sensorExtraRotation]),
+            builder: (context, child) {
+              final int segundos = (clockController.value * 12).toInt();
+
+              // Ángulo base + el impulso de velocidad que le das con el sensor del celular
+              double anguloTotal = (clockController.value * 2 * 3.1415926535) + sensorExtraRotation.value;
+
+              return Row(
+                children: [
+                  // Rectángulo / Cilindro giratorio acelerado por sensor
+                  Transform.rotate(
+                    angle: anguloTotal,
+                    child: Container(
+                      width: 22,
+                      height: 22,
+                      decoration: BoxDecoration(
+                        color: vermilionPrimary,
+                        borderRadius: BorderRadius.circular(5),
+                        boxShadow: [
+                          BoxShadow(
+                            color: vermilionPrimary.withOpacity(0.5),
+                            blurRadius: 6,
+                            spreadRadius: 1,
+                          ),
+                        ],
+                      ),
+                      child: Center(
+                        child: Container(
+                          width: 3,
+                          height: 10,
+                          color: Colors.black,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  // Contador de segundos
+                  Text(
+                    '$segundos s',
+                    style: const TextStyle(
+                      color: vermilionLight,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
+        title: const Text(
+          'With Time',
+          style: TextStyle(color: vermilionLight, fontWeight: FontWeight.bold),
+        ),
+        centerTitle: true,
       ),
       body: Center(
         child: SingleChildScrollView(
@@ -161,4 +267,3 @@ class _HomeTabContent extends StatelessWidget {
     );
   }
 }
-

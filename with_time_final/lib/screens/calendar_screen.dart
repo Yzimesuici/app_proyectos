@@ -6,7 +6,6 @@ import 'package:intl/date_symbol_data_local.dart';
 import '../models/festivo_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// Modelo de eventos locales simplificado
 class EventoLocalModel {
   final String id;
   String titulo;
@@ -70,44 +69,48 @@ class _CalendarScreenState extends State<CalendarScreen> {
     });
   }
 
-  // Método unificado de carga inicial
   Future<void> _cargarDatos() async {
     await _cargarEventosLocales();
     await _cargarApiFestivos();
   }
 
-  // 1. CARGAR CRUD DESDE LOCAL STORAGE
+  // 1. CARGAR CRUD DESDE LOCAL STORAGE (maneja String y migración de StringList vieja)
   Future<void> _cargarEventosLocales() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final String? dataString = prefs.getString('eventos_calendario');
+      final Object? rawData = prefs.get('eventos_calendario');
 
-      if (dataString != null) {
-        final List<dynamic> decodificado = jsonDecode(dataString);
+      if (rawData is String) {
+        final List<dynamic> decodificado = jsonDecode(rawData);
         _misEventosLocales = decodificado
             .map((item) => EventoLocalModel.fromJson(item))
             .toList();
+      } else if (rawData is List) {
+        _misEventosLocales = rawData
+            .map((item) => EventoLocalModel.fromJson(jsonDecode(item.toString())))
+            .toList();
+        await _guardarEventosLocales();
       }
     } catch (e) {
       debugPrint('Error al cargar eventos locales: $e');
     }
   }
 
-  // 2. GUARDAR CRUD EN LOCAL STORAGE (Método alternativo simplificado)
+  // 2. GUARDAR CRUD EN LOCAL STORAGE COMO JSON STRING
   Future<void> _guardarEventosLocales() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      List<String> listaString = _misEventosLocales
-          .map((evento) => jsonEncode(evento.toJson()))
-          .toList();
-      await prefs.setStringList('eventos_calendario', listaString);
+      final String jsonString = jsonEncode(
+        _misEventosLocales.map((evento) => evento.toJson()).toList(),
+      );
+      await prefs.setString('eventos_calendario', jsonString);
       _construirMapaCalendario();
     } catch (e) {
       debugPrint('Error al guardar eventos: $e');
     }
   }
 
-  // 3. CONSUMIR API PÚBLICA (GET con manejo de errores)
+  // 3. CONSUMIR API PÚBLICA
   Future<void> _cargarApiFestivos() async {
     try {
       final url = Uri.parse('https://date.nager.at/api/v3/PublicHolidays/2026/MX');
@@ -127,24 +130,22 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
   }
 
-  // Combinar API y eventos locales en un solo mapa para el calendario
   void _construirMapaCalendario() {
     Map<DateTime, List<dynamic>> tempMap = {};
 
-    // Agregar festivos de la API
     for (var festivo in _listaFestivosGlobal) {
       DateTime parsed = DateTime.parse(festivo.fecha);
       DateTime norm = DateTime(parsed.year, parsed.month, parsed.day);
       tempMap.putIfAbsent(norm, () => []).add(festivo);
     }
 
-    // Agregar eventos locales del CRUD
     for (var evento in _misEventosLocales) {
       DateTime parsed = DateTime.parse(evento.fechaStr);
       DateTime norm = DateTime(parsed.year, parsed.month, parsed.day);
       tempMap.putIfAbsent(norm, () => []).add(evento);
     }
 
+    if (!mounted) return;
     setState(() {
       _eventosMap = tempMap;
       _isLoading = false;
@@ -164,7 +165,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
     });
   }
 
-  // --- CRUD: MODAL PARA CREAR O EDITAR ---
   void _abrirModalEvento({EventoLocalModel? eventoAEditar}) {
     final tituloController = TextEditingController(text: eventoAEditar?.titulo ?? '');
     final horaController = TextEditingController(text: eventoAEditar?.hora ?? '18:00-19:00');
@@ -225,7 +225,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   "${_selectedDay.year}-${_selectedDay.month.toString().padLeft(2, '0')}-${_selectedDay.day.toString().padLeft(2, '0')}";
 
               if (eventoAEditar == null) {
-                // CREATE
                 final nuevo = EventoLocalModel(
                   id: DateTime.now().millisecondsSinceEpoch.toString(),
                   titulo: tituloController.text.trim(),
@@ -235,7 +234,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 );
                 _misEventosLocales.add(nuevo);
               } else {
-                // UPDATE
                 eventoAEditar.titulo = tituloController.text.trim();
                 eventoAEditar.hora = horaController.text.trim();
                 eventoAEditar.ubicacion = ubicacionController.text.trim();
@@ -244,15 +242,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
               _guardarEventosLocales();
               Navigator.pop(context);
             },
-            child: Text(eventoAEditar == null ? 'Guardar' : 'Actualizar',
-                style: const TextStyle(color: Colors.white)),
+            child: Text(
+              eventoAEditar == null ? 'Guardar' : 'Actualizar',
+              style: const TextStyle(color: Colors.white),
+            ),
           ),
         ],
       ),
     );
   }
 
-  // CRUD: ELIMINAR
   void _eliminarEvento(EventoLocalModel evento) {
     setState(() {
       _misEventosLocales.removeWhere((e) => e.id == evento.id);
@@ -301,34 +300,48 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 headerStyle: const HeaderStyle(
                   formatButtonVisible: false,
                   titleCentered: true,
-                  titleTextStyle: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
-                  leftChevronIcon: Icon(Icons.chevron_left, color: vermilionLight),
-                  rightChevronIcon: Icon(Icons.chevron_right, color: vermilionLight),
+                  titleTextStyle: TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold),
+                  leftChevronIcon:
+                  Icon(Icons.chevron_left, color: vermilionLight),
+                  rightChevronIcon:
+                  Icon(Icons.chevron_right, color: vermilionLight),
                 ),
                 daysOfWeekStyle: const DaysOfWeekStyle(
-                  weekdayStyle: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold),
-                  weekendStyle: TextStyle(color: vermilionLight, fontWeight: FontWeight.bold),
+                  weekdayStyle: TextStyle(
+                      color: Colors.grey, fontWeight: FontWeight.bold),
+                  weekendStyle: TextStyle(
+                      color: vermilionLight, fontWeight: FontWeight.bold),
                 ),
                 calendarStyle: CalendarStyle(
                   defaultTextStyle: const TextStyle(color: Colors.white),
-                  weekendTextStyle: const TextStyle(color: vermilionLight),
-                  outsideTextStyle: TextStyle(color: Colors.grey.shade700),
+                  weekendTextStyle:
+                  const TextStyle(color: vermilionLight),
+                  outsideTextStyle:
+                  TextStyle(color: Colors.grey.shade700),
                   selectedDecoration: const BoxDecoration(
                     color: vermilionPrimary,
                     shape: BoxShape.circle,
                   ),
                   todayDecoration: BoxDecoration(
-                    color: vermilionPrimary.withOpacity(0.4),
+                    color: vermilionPrimary.withValues(alpha: 0.4),
                     shape: BoxShape.circle,
                   ),
                 ),
-                selectedDayPredicate: (day) => isSameDay(_selectedDay, day),
+                selectedDayPredicate: (day) =>
+                    isSameDay(_selectedDay, day),
                 onDaySelected: (selectedDay, focusedDay) {
-                  setState(() { _focusedDay = focusedDay; });
+                  setState(() {
+                    _focusedDay = focusedDay;
+                  });
                   _actualizarDiaSeleccionado(selectedDay);
                 },
                 onFormatChanged: (format) {
-                  setState(() { _calendarFormat = format; });
+                  setState(() {
+                    _calendarFormat = format;
+                  });
                 },
                 onPageChanged: (focusedDay) {
                   _focusedDay = focusedDay;
@@ -355,7 +368,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
               ),
             ),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20.0, vertical: 10.0),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 20.0, vertical: 10.0),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
@@ -369,7 +383,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   ),
                   Text(
                     '${_eventosDelDiaSeleccionado.length} eventos',
-                    style: TextStyle(color: Colors.grey.shade400, fontSize: 14),
+                    style: TextStyle(
+                        color: Colors.grey.shade400, fontSize: 14),
                   ),
                 ],
               ),
@@ -380,7 +395,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
               child: Center(
                 child: Text(
                   'No hay eventos ni festivos en esta fecha.',
-                  style: TextStyle(color: Colors.grey.shade600, fontSize: 15),
+                  style: TextStyle(
+                      color: Colors.grey.shade600, fontSize: 15),
                 ),
               ),
             )
@@ -393,7 +409,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 bool esFestivo = item is FestivoModel;
 
                 return Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                  margin: const EdgeInsets.symmetric(
+                      horizontal: 16, vertical: 6),
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: Colors.grey.shade900,
@@ -413,10 +430,13 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       const SizedBox(width: 16),
                       Expanded(
                         child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                          crossAxisAlignment:
+                          CrossAxisAlignment.start,
                           children: [
                             Text(
-                              esFestivo ? item.nombreLocal : item.titulo,
+                              esFestivo
+                                  ? item.nombreLocal
+                                  : item.titulo,
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 16,
@@ -428,22 +448,28 @@ class _CalendarScreenState extends State<CalendarScreen> {
                               esFestivo
                                   ? 'Festivo oficial: ${item.tipo}'
                                   : '${item.hora} · ${item.ubicacion}',
-                              style: TextStyle(color: Colors.grey.shade400, fontSize: 13),
+                              style: TextStyle(
+                                  color: Colors.grey.shade400,
+                                  fontSize: 13),
                             ),
                           ],
                         ),
                       ),
                       if (!esFestivo) ...[
                         IconButton(
-                          icon: const Icon(Icons.edit, color: Colors.blueAccent, size: 20),
-                          onPressed: () => _abrirModalEvento(eventoAEditar: item),
+                          icon: const Icon(Icons.edit,
+                              color: Colors.blueAccent, size: 20),
+                          onPressed: () =>
+                              _abrirModalEvento(eventoAEditar: item),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.delete, color: Colors.redAccent, size: 20),
+                          icon: const Icon(Icons.delete,
+                              color: Colors.redAccent, size: 20),
                           onPressed: () => _eliminarEvento(item),
                         ),
                       ] else ...[
-                        const Icon(Icons.celebration, color: vermilionLight, size: 28),
+                        const Icon(Icons.celebration,
+                            color: vermilionLight, size: 28),
                       ],
                     ],
                   ),
@@ -472,7 +498,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       SizedBox(width: 8),
                       Text(
                         'Agregar evento',
-                        style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                        style: TextStyle(
+                            fontSize: 18, fontWeight: FontWeight.bold),
                       ),
                     ],
                   ),

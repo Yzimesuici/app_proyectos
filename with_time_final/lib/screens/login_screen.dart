@@ -1,4 +1,7 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:bcrypt/bcrypt.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'home_screen.dart';
 import 'register_screen.dart';
 
@@ -14,6 +17,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final TextEditingController _passwordController = TextEditingController();
 
   bool _obscurePassword = true;
+  bool _isLoading = false;
   String? _errorText;
 
   static const Color bgCream = Color(0xFFFAF3EA);
@@ -29,7 +33,7 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _handleLogin() {
+  Future<void> _handleLogin() async {
     final String usuario = _userController.text.trim();
     final String contrasena = _passwordController.text;
 
@@ -41,22 +45,61 @@ class _LoginScreenState extends State<LoginScreen> {
     }
 
     setState(() {
+      _isLoading = true;
       _errorText = null;
     });
 
-    // Aquí puedes conectar tu validación real con SharedPreferences / Bcrypt
-    final Map<String, dynamic> userData = {
-      'nombre': usuario,
-      'correo': usuario.contains('@') ? usuario : '$usuario@withtime.app',
-      'contrasena': contrasena,
-    };
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final String? usuariosString = prefs.getString('usuarios_registrados');
 
-    Navigator.pushReplacement(
-      context,
-      MaterialPageRoute(
-        builder: (context) => HomeScreen(userData: userData),
-      ),
-    );
+      if (usuariosString == null) {
+        setState(() {
+          _isLoading = false;
+          _errorText = 'No hay usuarios registrados. Crea una cuenta primero.';
+        });
+        return;
+      }
+
+      final List<dynamic> listaUsuarios = jsonDecode(usuariosString);
+      Map<String, dynamic>? usuarioEncontrado;
+
+      for (final item in listaUsuarios) {
+        if (item is Map<String, dynamic> && item['username'] == usuario) {
+          usuarioEncontrado = item;
+          break;
+        }
+      }
+
+      if (usuarioEncontrado == null ||
+          !BCrypt.checkpw(contrasena, usuarioEncontrado['pass'].toString())) {
+        setState(() {
+          _isLoading = false;
+          _errorText = 'Usuario o contraseña incorrectos.';
+        });
+        return;
+      }
+
+      final Map<String, dynamic> userData = {
+        'nombre': usuario,
+        'correo': usuario.contains('@') ? usuario : '$usuario@withtime.app',
+        'contrasena': usuarioEncontrado['pass'],
+      };
+
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => HomeScreen(userData: userData),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isLoading = false;
+        _errorText = 'Error al validar tus datos: $e';
+      });
+    }
   }
 
   void _goToRegister() {
@@ -85,8 +128,6 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Column(
             children: [
               const SizedBox(height: 12),
-
-              // Vanidad: Ilustración superior de reloj + calendario
               SizedBox(
                 height: 150,
                 width: 220,
@@ -160,7 +201,6 @@ class _LoginScreenState extends State<LoginScreen> {
                   ],
                 ),
               ),
-
               const SizedBox(height: 12),
               const Text(
                 'With Time',
@@ -179,10 +219,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 textAlign: TextAlign.center,
               ),
-
               const SizedBox(height: 28),
-
-              // Campo Usuario
               const Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
@@ -202,17 +239,15 @@ class _LoginScreenState extends State<LoginScreen> {
                   hintStyle: const TextStyle(color: textMuted),
                   filled: true,
                   fillColor: cardSoft,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                  contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
                     borderSide: BorderSide.none,
                   ),
                 ),
               ),
-
               const SizedBox(height: 18),
-
-              // Campo Contraseña + Función de mostrar/ocultar
               const Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
@@ -233,7 +268,8 @@ class _LoginScreenState extends State<LoginScreen> {
                   hintStyle: const TextStyle(color: textMuted),
                   filled: true,
                   fillColor: cardSoft,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+                  contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(14),
                     borderSide: BorderSide.none,
@@ -251,12 +287,12 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
               ),
-
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerRight,
                 child: TextButton(
-                  onPressed: () => _showMessage('Recuperación de contraseña próximamente.'),
+                  onPressed: () =>
+                      _showMessage('Recuperación de contraseña próximamente.'),
                   child: const Text(
                     '¿Olvidaste tu contraseña?',
                     style: TextStyle(
@@ -267,23 +303,20 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
               ),
-
               if (_errorText != null) ...[
                 Text(
                   _errorText!,
                   style: const TextStyle(color: Colors.redAccent, fontSize: 13),
+                  textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 8),
               ],
-
               const SizedBox(height: 6),
-
-              // Botón principal: Iniciar sesión
               SizedBox(
                 width: double.infinity,
                 height: 52,
                 child: ElevatedButton.icon(
-                  onPressed: _handleLogin,
+                  onPressed: _isLoading ? null : _handleLogin,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: accentOrange,
                     foregroundColor: Colors.white,
@@ -292,22 +325,29 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     elevation: 0,
                   ),
-                  icon: const Icon(Icons.login),
-                  label: const Text(
-                    'Iniciar sesión',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  icon: _isLoading
+                      ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      color: Colors.white,
+                      strokeWidth: 2,
+                    ),
+                  )
+                      : const Icon(Icons.login),
+                  label: Text(
+                    _isLoading ? 'Verificando...' : 'Iniciar sesión',
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                 ),
               ),
-
               const SizedBox(height: 18),
               const Text(
                 '¿No tienes cuenta?',
                 style: TextStyle(color: textMuted, fontSize: 13),
               ),
               const SizedBox(height: 8),
-
-              // Botón secundario: Crear cuenta
               SizedBox(
                 width: double.infinity,
                 height: 50,

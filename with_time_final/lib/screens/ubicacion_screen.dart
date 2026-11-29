@@ -3,17 +3,14 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
 class UbicacionScreen extends StatefulWidget {
-  const UbicacionScreen({Key? key}) : super(key: key);
+  const UbicacionScreen({super.key});
 
   @override
-  _UbicacionScreenState createState() => _UbicacionScreenState();
+  State<UbicacionScreen> createState() => _UbicacionScreenState();
 }
 
 class _UbicacionScreenState extends State<UbicacionScreen> {
-  // Coordenadas iniciales de centro (México)
   final LatLng _initialPosition = const LatLng(23.6345, -102.5528);
-
-  // Variable para almacenar la ubicación seleccionada por el usuario
   LatLng? _selectedPosition;
 
   @override
@@ -26,8 +23,19 @@ class _UbicacionScreenState extends State<UbicacionScreen> {
             icon: const Icon(Icons.check),
             onPressed: () {
               if (_selectedPosition != null) {
-                print("Ubicación guardada -> Lat: ${_selectedPosition!.latitude}, Lng: ${_selectedPosition!.longitude}");
-                Navigator.pop(context, _selectedPosition);
+                final String lat = _selectedPosition!.latitude.toStringAsFixed(5);
+                final String lng = _selectedPosition!.longitude.toStringAsFixed(5);
+                debugPrint('Ubicación guardada -> Lat: $lat, Lng: $lng');
+
+                if (Navigator.canPop(context)) {
+                  Navigator.pop(context, _selectedPosition);
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Ubicación guardada: $lat, $lng'),
+                    ),
+                  );
+                }
               } else {
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
@@ -47,7 +55,7 @@ class _UbicacionScreenState extends State<UbicacionScreen> {
             setState(() {
               _selectedPosition = position;
             });
-            print("Latitud: ${position.latitude}, Longitud: ${position.longitude}");
+            debugPrint('Latitud: ${position.latitude}, Longitud: ${position.longitude}');
           },
         ),
         children: [

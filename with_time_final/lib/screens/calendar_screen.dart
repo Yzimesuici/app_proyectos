@@ -450,737 +450,737 @@ class _CalendarScreenState extends State<CalendarScreen> {
     final invitadosFocusNode = FocusNode();
     final descripcionFocusNode = FocusNode();
 
-    const List> tiposEvento = [
-    {'label': 'Evento', 'icon': Icons.list_alt},
-    {'label': 'Cumpleanos', 'icon': Icons.cake},
-    {'label': 'Aniversario', 'icon': Icons.bookmark},
-    {'label': 'Cuenta reg..', 'icon': Icons.hourglass_empty},
+    const List<Map<String, dynamic>> tiposEvento = [
+      {'label': 'Evento', 'icon': Icons.list_alt},
+      {'label': 'Cumpleanos', 'icon': Icons.cake},
+      {'label': 'Aniversario', 'icon': Icons.bookmark},
+      {'label': 'Cuenta reg..', 'icon': Icons.hourglass_empty},
     ];
 
     const List<String> opcionesRepetir = [
-    'Nunca',
-    'Todos los dias',
-    'Cada semana',
-    'Cada mes',
-    'Cada ano',
+      'Nunca',
+      'Todos los dias',
+      'Cada semana',
+      'Cada mes',
+      'Cada ano',
     ];
 
     const List<String> opcionesRecordatorio = [
-    'Cuando el evento inicia',
-    '5 minutos antes',
-    '15 minutos antes',
-    '30 minutos antes',
-    '1 hora antes',
+      'Cuando el evento inicia',
+      '5 minutos antes',
+      '15 minutos antes',
+      '30 minutos antes',
+      '1 hora antes',
     ];
 
     String tipoSeleccionado = eventoAEditar?.tipoEvento ?? 'Evento';
     if (!tiposEvento.any((t) => t['label'] == tipoSeleccionado)) {
-    tipoSeleccionado = 'Evento';
+      tipoSeleccionado = 'Evento';
     }
 
     bool todoElDia = eventoAEditar?.todoElDia ?? false;
     DateTime fechaDesde = eventoAEditar != null && eventoAEditar.fechaStr.isNotEmpty
-    ? DateTime.tryParse(eventoAEditar.fechaStr) ?? _selectedDay
+        ? DateTime.tryParse(eventoAEditar.fechaStr) ?? _selectedDay
         : _selectedDay;
     DateTime fechaHasta =
     eventoAEditar != null && eventoAEditar.fechaFinStr.isNotEmpty
-    ? DateTime.tryParse(eventoAEditar.fechaFinStr) ?? fechaDesde
+        ? DateTime.tryParse(eventoAEditar.fechaFinStr) ?? fechaDesde
         : fechaDesde;
 
     TimeOfDay horaDesde = _parsearHoraInicial(eventoAEditar?.hora, esFin: false);
     TimeOfDay horaHasta = eventoAEditar?.horaFin.isNotEmpty == true
-    ? _parsearHoraInicial(eventoAEditar!.horaFin, esFin: true)
+        ? _parsearHoraInicial(eventoAEditar!.horaFin, esFin: true)
         : _parsearHoraInicial(eventoAEditar?.hora, esFin: true);
 
     String repetir = opcionesRepetir.contains(eventoAEditar?.repetir)
-    ? eventoAEditar!.repetir
+        ? eventoAEditar!.repetir
         : 'Nunca';
     String recordatorio =
     opcionesRecordatorio.contains(eventoAEditar?.recordatorio)
-    ? eventoAEditar!.recordatorio
+        ? eventoAEditar!.recordatorio
         : 'Cuando el evento inicia';
     bool recordatorioConAlarma = eventoAEditar?.recordatorioConAlarma ?? false;
 
     void cerrarTeclado() {
-    FocusManager.instance.primaryFocus?.unfocus();
+      FocusManager.instance.primaryFocus?.unfocus();
     }
 
     showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: sheetDark,
-    shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-    side: BorderSide(color: borderGrey, width: 1.5),
-    ),
-    builder: (modalContext) {
-    return StatefulBuilder(
-    builder: (context, setModalState) {
-    Future<void> elegirFecha({required bool esInicio}) async {
-    cerrarTeclado();
-    final DateTime inicial = esInicio ? fechaDesde : fechaHasta;
-    final DateTime? picked = await showDatePicker(
-    context: context,
-    initialDate: inicial,
-    firstDate: DateTime(2020, 1, 1),
-    lastDate: DateTime(2035, 12, 31),
-    builder: (pickerContext, child) {
-    return Theme(
-    data: _temaSelectorCalendario(pickerContext),
-    child: Localizations.override(
-    context: pickerContext,
-    locale: const Locale('es', 'ES'),
-    child: child ?? const SizedBox.shrink(),
-    ),
-    );
-    },
-    );
-    if (picked != null) {
-    setModalState(() {
-    if (esInicio) {
-    fechaDesde = picked;
-    if (fechaHasta.isBefore(fechaDesde)) {
-    fechaHasta = fechaDesde;
-    }
-    } else {
-    fechaHasta = picked.isBefore(fechaDesde) ? fechaDesde : picked;
-    }
-    });
-    }
-    }
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: sheetDark,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+        side: BorderSide(color: borderGrey, width: 1.5),
+      ),
+      builder: (modalContext) {
+        return StatefulBuilder(
+          builder: (context, setModalState) {
+            Future<void> elegirFecha({required bool esInicio}) async {
+              cerrarTeclado();
+              final DateTime inicial = esInicio ? fechaDesde : fechaHasta;
+              final DateTime? picked = await showDatePicker(
+                context: context,
+                initialDate: inicial,
+                firstDate: DateTime(2020, 1, 1),
+                lastDate: DateTime(2035, 12, 31),
+                builder: (pickerContext, child) {
+                  return Theme(
+                    data: _temaSelectorCalendario(pickerContext),
+                    child: Localizations.override(
+                      context: pickerContext,
+                      locale: const Locale('es', 'ES'),
+                      child: child ?? const SizedBox.shrink(),
+                    ),
+                  );
+                },
+              );
+              if (picked != null) {
+                setModalState(() {
+                  if (esInicio) {
+                    fechaDesde = picked;
+                    if (fechaHasta.isBefore(fechaDesde)) {
+                      fechaHasta = fechaDesde;
+                    }
+                  } else {
+                    fechaHasta = picked.isBefore(fechaDesde) ? fechaDesde : picked;
+                  }
+                });
+              }
+            }
 
-    Future<void> elegirHora({required bool esInicio}) async {
-    cerrarTeclado();
-    final TimeOfDay inicial = esInicio ? horaDesde : horaHasta;
-    final TimeOfDay? picked = await showTimePicker(
-    context: context,
-    initialTime: inicial,
-    builder: (pickerContext, child) {
-    return Theme(
-    data: _temaSelectorCalendario(pickerContext),
-    child: Localizations.override(
-    context: pickerContext,
-    locale: const Locale('es', 'ES'),
-    child: child ?? const SizedBox.shrink(),
-    ),
-    );
-    },
-    );
-    if (picked != null) {
-    setModalState(() {
-    if (esInicio) {
-    horaDesde = picked;
-    } else {
-    horaHasta = picked;
-    }
-    });
-    }
-    }
+            Future<void> elegirHora({required bool esInicio}) async {
+              cerrarTeclado();
+              final TimeOfDay inicial = esInicio ? horaDesde : horaHasta;
+              final TimeOfDay? picked = await showTimePicker(
+                context: context,
+                initialTime: inicial,
+                builder: (pickerContext, child) {
+                  return Theme(
+                    data: _temaSelectorCalendario(pickerContext),
+                    child: Localizations.override(
+                      context: pickerContext,
+                      locale: const Locale('es', 'ES'),
+                      child: child ?? const SizedBox.shrink(),
+                    ),
+                  );
+                },
+              );
+              if (picked != null) {
+                setModalState(() {
+                  if (esInicio) {
+                    horaDesde = picked;
+                  } else {
+                    horaHasta = picked;
+                  }
+                });
+              }
+            }
 
-    Future<void> elegirOpcionLista({
-    required String titulo,
-    required List<String> opciones,
-    required String actual,
-    required ValueChanged<String> onSelect,
-    }) async {
-    cerrarTeclado();
-    await showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: cardGrey,
-    shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
-    side: BorderSide(color: borderGrey, width: 1.5),
-    ),
-    builder: (optContext) {
-    return SafeArea(
-    child: Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-    Padding(
-    padding: const EdgeInsets.all(14),
-    child: Text(
-    titulo,
-    style: const TextStyle(
-    color: vermilionLight,
-    fontSize: 16,
-    fontWeight: FontWeight.bold,
-    ),
-    ),
-    ),
-    ...opciones.map((op) {
-    final bool sel = op == actual;
-    return ListTile(
-    title: Text(
-    op,
-    style: TextStyle(
-    color: sel ? vermilionPrimary : Colors.white,
-    fontWeight: sel ? FontWeight.bold : FontWeight.normal,
-    ),
-    ),
-    trailing: sel
-    ? const Icon(Icons.check, color: vermilionPrimary)
-        : null,
-    onTap: () {
-    onSelect(op);
-    Navigator.pop(optContext);
-    },
-    );
-    }),
-    ],
-    ),
-    );
-    },
-    );
-    }
+            Future<void> elegirOpcionLista({
+              required String titulo,
+              required List<String> opciones,
+              required String actual,
+              required ValueChanged<String> onSelect,
+            }) async {
+              cerrarTeclado();
+              await showModalBottomSheet<void>(
+                context: context,
+                backgroundColor: cardGrey,
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+                  side: BorderSide(color: borderGrey, width: 1.5),
+                ),
+                builder: (optContext) {
+                  return SafeArea(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Text(
+                            titulo,
+                            style: const TextStyle(
+                              color: vermilionLight,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        ...opciones.map((op) {
+                          final bool sel = op == actual;
+                          return ListTile(
+                            title: Text(
+                              op,
+                              style: TextStyle(
+                                color: sel ? vermilionPrimary : Colors.white,
+                                fontWeight: sel ? FontWeight.bold : FontWeight.normal,
+                              ),
+                            ),
+                            trailing: sel
+                                ? const Icon(Icons.check, color: vermilionPrimary)
+                                : null,
+                            onTap: () {
+                              onSelect(op);
+                              Navigator.pop(optContext);
+                            },
+                          );
+                        }),
+                      ],
+                    ),
+                  );
+                },
+              );
+            }
 
-    return SafeArea(
-    child: Padding(
-    padding: EdgeInsets.only(
-    left: 14,
-    right: 14,
-    top: 14,
-    bottom: MediaQuery.of(context).viewInsets.bottom + 16,
-    ),
-    child: SingleChildScrollView(
-    keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-    child: Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-    // Encabezado estilo "Anadir evento"
-    Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-    children: [
-    Text(
-    eventoAEditar == null ? 'Anadir evento' : 'Editar evento',
-    style: const TextStyle(
-    color: vermilionLight,
-    fontSize: 22,
-    fontWeight: FontWeight.w700,
-    ),
-    ),
-    Row(
-    children: [
-    TextButton(
-    onPressed: () {
-    cerrarTeclado();
-    Navigator.pop(modalContext);
-    },
-    child: Text(
-    'Cancelar',
-    style: TextStyle(color: Colors.grey.shade400),
-    ),
-    ),
-    const SizedBox(width: 6),
-    ElevatedButton(
-    style: ElevatedButton.styleFrom(
-    backgroundColor: vermilionPrimary,
-    foregroundColor: Colors.white,
-    padding: const EdgeInsets.symmetric(
-    horizontal: 14, vertical: 8),
-    shape: RoundedRectangleBorder(
-    borderRadius: BorderRadius.circular(12),
-    ),
-    ),
-    onPressed: () async {
-    if (tituloController.text.trim().isEmpty) return;
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.only(
+                  left: 14,
+                  right: 14,
+                  top: 14,
+                  bottom: MediaQuery.of(context).viewInsets.bottom + 16,
+                ),
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      // Encabezado estilo "Anadir evento"
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            eventoAEditar == null ? 'Anadir evento' : 'Editar evento',
+                            style: const TextStyle(
+                              color: vermilionLight,
+                              fontSize: 22,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          Row(
+                            children: [
+                              TextButton(
+                                onPressed: () {
+                                  cerrarTeclado();
+                                  Navigator.pop(modalContext);
+                                },
+                                child: Text(
+                                  'Cancelar',
+                                  style: TextStyle(color: Colors.grey.shade400),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              ElevatedButton(
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: vermilionPrimary,
+                                  foregroundColor: Colors.white,
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 14, vertical: 8),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                onPressed: () async {
+                                  if (tituloController.text.trim().isEmpty) return;
 
-    String fechaFmt =
-    "${fechaDesde.year}-${fechaDesde.month.toString().padLeft(2, '0')}-${fechaDesde.day.toString().padLeft(2, '0')}";
-    String fechaFinFmt =
-    "${fechaHasta.year}-${fechaHasta.month.toString().padLeft(2, '0')}-${fechaHasta.day.toString().padLeft(2, '0')}";
-    String horaResumen = todoElDia
-    ? 'Todo el dia'
-        : '${_formatearHora12(horaDesde)} - ${_formatearHora12(horaHasta)}';
-    String ubicacionResumen =
-    invitadosController.text.trim().isNotEmpty
-    ? invitadosController.text.trim()
-        : descripcionController.text.trim();
+                                  String fechaFmt =
+                                      "${fechaDesde.year}-${fechaDesde.month.toString().padLeft(2, '0')}-${fechaDesde.day.toString().padLeft(2, '0')}";
+                                  String fechaFinFmt =
+                                      "${fechaHasta.year}-${fechaHasta.month.toString().padLeft(2, '0')}-${fechaHasta.day.toString().padLeft(2, '0')}";
+                                  String horaResumen = todoElDia
+                                      ? 'Todo el dia'
+                                      : '${_formatearHora12(horaDesde)} - ${_formatearHora12(horaHasta)}';
+                                  String ubicacionResumen =
+                                  invitadosController.text.trim().isNotEmpty
+                                      ? invitadosController.text.trim()
+                                      : descripcionController.text.trim();
 
-    late final EventoLocalModel eventoGuardado;
-    if (eventoAEditar == null) {
-    eventoGuardado = EventoLocalModel(
-    id: DateTime.now()
-        .millisecondsSinceEpoch
-        .toString(),
-    titulo: tituloController.text.trim(),
-    hora: horaResumen,
-    ubicacion: ubicacionResumen,
-    fechaStr: fechaFmt,
-    tipoEvento: tipoSeleccionado,
-    todoElDia: todoElDia,
-    fechaFinStr: fechaFinFmt,
-    horaFin: _formatearHora12(horaHasta),
-    repetir: repetir,
-    recordatorio: recordatorio,
-    recordatorioConAlarma: recordatorioConAlarma,
-    invitados: invitadosController.text.trim(),
-    descripcion:
-    descripcionController.text.trim(),
-    );
-    _misEventosLocales.add(eventoGuardado);
-    } else {
-    eventoAEditar.titulo =
-    tituloController.text.trim();
-    eventoAEditar.hora = horaResumen;
-    eventoAEditar.ubicacion = ubicacionResumen;
-    eventoAEditar.fechaStr = fechaFmt;
-    eventoAEditar.tipoEvento = tipoSeleccionado;
-    eventoAEditar.todoElDia = todoElDia;
-    eventoAEditar.fechaFinStr = fechaFinFmt;
-    eventoAEditar.horaFin =
-    _formatearHora12(horaHasta);
-    eventoAEditar.repetir = repetir;
-    eventoAEditar.recordatorio = recordatorio;
-    eventoAEditar.recordatorioConAlarma =
-    recordatorioConAlarma;
-    eventoAEditar.invitados =
-    invitadosController.text.trim();
-    eventoAEditar.descripcion =
-    descripcionController.text.trim();
-    eventoGuardado = eventoAEditar;
-    }
+                                  late final EventoLocalModel eventoGuardado;
+                                  if (eventoAEditar == null) {
+                                    eventoGuardado = EventoLocalModel(
+                                      id: DateTime.now()
+                                          .millisecondsSinceEpoch
+                                          .toString(),
+                                      titulo: tituloController.text.trim(),
+                                      hora: horaResumen,
+                                      ubicacion: ubicacionResumen,
+                                      fechaStr: fechaFmt,
+                                      tipoEvento: tipoSeleccionado,
+                                      todoElDia: todoElDia,
+                                      fechaFinStr: fechaFinFmt,
+                                      horaFin: _formatearHora12(horaHasta),
+                                      repetir: repetir,
+                                      recordatorio: recordatorio,
+                                      recordatorioConAlarma: recordatorioConAlarma,
+                                      invitados: invitadosController.text.trim(),
+                                      descripcion:
+                                      descripcionController.text.trim(),
+                                    );
+                                    _misEventosLocales.add(eventoGuardado);
+                                  } else {
+                                    eventoAEditar.titulo =
+                                        tituloController.text.trim();
+                                    eventoAEditar.hora = horaResumen;
+                                    eventoAEditar.ubicacion = ubicacionResumen;
+                                    eventoAEditar.fechaStr = fechaFmt;
+                                    eventoAEditar.tipoEvento = tipoSeleccionado;
+                                    eventoAEditar.todoElDia = todoElDia;
+                                    eventoAEditar.fechaFinStr = fechaFinFmt;
+                                    eventoAEditar.horaFin =
+                                        _formatearHora12(horaHasta);
+                                    eventoAEditar.repetir = repetir;
+                                    eventoAEditar.recordatorio = recordatorio;
+                                    eventoAEditar.recordatorioConAlarma =
+                                        recordatorioConAlarma;
+                                    eventoAEditar.invitados =
+                                        invitadosController.text.trim();
+                                    eventoAEditar.descripcion =
+                                        descripcionController.text.trim();
+                                    eventoGuardado = eventoAEditar;
+                                  }
 
-    cerrarTeclado();
-    await _programarNotificacionesRepeticion(
-    eventoGuardado);
-    await _guardarEventosLocales();
-    if (!mounted) return;
-    Navigator.pop(modalContext);
+                                  cerrarTeclado();
+                                  await _programarNotificacionesRepeticion(
+                                      eventoGuardado);
+                                  await _guardarEventosLocales();
+                                  if (!mounted) return;
+                                  Navigator.pop(modalContext);
 
-    if (repetir != 'Nunca') {
-    ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-    backgroundColor: cardGrey,
-    content: Text(
-    'Notificaciones activadas: se repetira "$repetir"',
-    style: const TextStyle(
-    color: vermilionLight),
-    ),
-    ),
-    );
-    }
-    },
-    child: Text(
-    eventoAEditar == null ? 'Guardar' : 'Actualizar',
-    style: const TextStyle(fontWeight: FontWeight.bold),
-    ),
-    ),
-    ],
-    ),
-    ],
-    ),
-    const SizedBox(height: 14),
+                                  if (repetir != 'Nunca') {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        backgroundColor: cardGrey,
+                                        content: Text(
+                                          'Notificaciones activadas: se repetira "$repetir"',
+                                          style: const TextStyle(
+                                              color: vermilionLight),
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                },
+                                child: Text(
+                                  eventoAEditar == null ? 'Guardar' : 'Actualizar',
+                                  style: const TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 14),
 
-    // Fila superior de 4 tipos: Evento, Cumpleanos, Aniversario, Cuenta reg..
-    Row(
-    mainAxisAlignment: MainAxisAlignment.spaceAround,
-    children: tiposEvento.map((item) {
-    final String label = item['label'] as String;
-    final IconData icon = item['icon'] as IconData;
-    final bool selected = tipoSeleccionado == label;
-    final Color itemColor =
-    selected ? vermilionPrimary : Colors.grey.shade400;
+                      // Fila superior de 4 tipos: Evento, Cumpleanos, Aniversario, Cuenta reg..
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceAround,
+                        children: tiposEvento.map((item) {
+                          final String label = item['label'] as String;
+                          final IconData icon = item['icon'] as IconData;
+                          final bool selected = tipoSeleccionado == label;
+                          final Color itemColor =
+                          selected ? vermilionPrimary : Colors.grey.shade400;
 
-    return Expanded(
-    child: InkWell(
-    borderRadius: BorderRadius.circular(10),
-    onTap: () {
-    cerrarTeclado();
-    setModalState(() => tipoSeleccionado = label);
-    },
-    child: Padding(
-    padding: const EdgeInsets.symmetric(vertical: 6),
-    child: Column(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-    Icon(icon, color: itemColor, size: 24),
-    const SizedBox(height: 5),
-    Text(
-    label,
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
-    style: TextStyle(
-    color: itemColor,
-    fontSize: 12,
-    fontWeight: selected
-    ? FontWeight.w600
-        : FontWeight.w400,
-    ),
-    ),
-    ],
-    ),
-    ),
-    ),
-    );
-    }).toList(),
-    ),
-    const SizedBox(height: 12),
+                          return Expanded(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(10),
+                              onTap: () {
+                                cerrarTeclado();
+                                setModalState(() => tipoSeleccionado = label);
+                              },
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 6),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(icon, color: itemColor, size: 24),
+                                    const SizedBox(height: 5),
+                                    Text(
+                                      label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: itemColor,
+                                        fontSize: 12,
+                                        fontWeight: selected
+                                            ? FontWeight.w600
+                                            : FontWeight.w400,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 12),
 
-    // Tarjeta: Ingresar titulo del evento (solo abre teclado al tocar este cuadro)
-    Container(
-    padding:
-    const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-    decoration: BoxDecoration(
-    color: cardGrey,
-    borderRadius: BorderRadius.circular(18),
-    border: Border.all(color: borderGrey, width: 1.5),
-    ),
-    child: TextField(
-    controller: tituloController,
-    focusNode: tituloFocusNode,
-    autofocus: false,
-    onTapOutside: (_) => tituloFocusNode.unfocus(),
-    style: const TextStyle(color: Colors.white, fontSize: 15),
-    decoration: InputDecoration(
-    border: InputBorder.none,
-    hintText: 'Ingresar titulo del $tipoSeleccionado'
-        .replaceAll('Cuenta reg..', 'cuenta regresiva'),
-    hintStyle: TextStyle(
-    color: Colors.grey.shade400, fontSize: 15),
-    ),
-    ),
-    ),
-    const SizedBox(height: 12),
+                      // Tarjeta: Ingresar titulo del evento (solo abre teclado al tocar este cuadro)
+                      Container(
+                        padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: cardGrey,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: borderGrey, width: 1.5),
+                        ),
+                        child: TextField(
+                          controller: tituloController,
+                          focusNode: tituloFocusNode,
+                          autofocus: false,
+                          onTapOutside: (_) => tituloFocusNode.unfocus(),
+                          style: const TextStyle(color: Colors.white, fontSize: 15),
+                          decoration: InputDecoration(
+                            border: InputBorder.none,
+                            hintText: 'Ingresar titulo del $tipoSeleccionado'
+                                .replaceAll('Cuenta reg..', 'cuenta regresiva'),
+                            hintStyle: TextStyle(
+                                color: Colors.grey.shade400, fontSize: 15),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
 
-    // Tarjeta: Todo el dia, Desde, Hasta
-    Container(
-    decoration: BoxDecoration(
-    color: cardGrey,
-    borderRadius: BorderRadius.circular(18),
-    border: Border.all(color: borderGrey, width: 1.5),
-    ),
-    child: Column(
-    children: [
-    Padding(
-    padding: const EdgeInsets.symmetric(
-    horizontal: 16, vertical: 8),
-    child: Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-    children: [
-    const Text(
-    'Todo el dia',
-    style: TextStyle(
-    color: Colors.white, fontSize: 15),
-    ),
-    Switch(
-    value: todoElDia,
-    activeThumbColor: Colors.white,
-    activeTrackColor: vermilionPrimary,
-    inactiveThumbColor: Colors.grey.shade400,
-    inactiveTrackColor: surfaceBlack,
-    onChanged: (v) {
-    cerrarTeclado();
-    setModalState(() => todoElDia = v);
-    },
-    ),
-    ],
-    ),
-    ),
-    Padding(
-    padding: const EdgeInsets.symmetric(
-    horizontal: 16, vertical: 10),
-    child: Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-    children: [
-    const Text(
-    'Desde',
-    style: TextStyle(
-    color: Colors.white, fontSize: 15),
-    ),
-    Row(
-    children: [
-    Column(
-    crossAxisAlignment: CrossAxisAlignment.end,
-    children: [
-    InkWell(
-    onTap: () => elegirFecha(esInicio: true),
-    child: Padding(
-    padding: const EdgeInsets.symmetric(
-    vertical: 2),
-    child: Text(
-    _formatearFechaCorta(fechaDesde),
-    style: TextStyle(
-    color: Colors.grey.shade300,
-    fontSize: 13,
-    ),
-    ),
-    ),
-    ),
-    if (!todoElDia)
-    InkWell(
-    onTap: () => elegirHora(esInicio: true),
-    child: Padding(
-    padding: const EdgeInsets.symmetric(
-    vertical: 2),
-    child: Text(
-    _formatearHora12(horaDesde),
-    style: const TextStyle(
-    color: vermilionLight,
-    fontSize: 13,
-    fontWeight: FontWeight.w600,
-    ),
-    ),
-    ),
-    ),
-    ],
-    ),
-    const SizedBox(width: 8),
-    InkWell(
-    onTap: () => elegirFecha(esInicio: true),
-    child: const Icon(Icons.chevron_right,
-    color: vermilionLight),
-    ),
-    ],
-    ),
-    ],
-    ),
-    ),
-    Padding(
-    padding: const EdgeInsets.symmetric(
-    horizontal: 16, vertical: 10),
-    child: Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-    children: [
-    const Text(
-    'Hasta',
-    style: TextStyle(
-    color: Colors.white, fontSize: 15),
-    ),
-    Row(
-    children: [
-    Column(
-    crossAxisAlignment: CrossAxisAlignment.end,
-    children: [
-    InkWell(
-    onTap: () => elegirFecha(esInicio: false),
-    child: Padding(
-    padding: const EdgeInsets.symmetric(
-    vertical: 2),
-    child: Text(
-    _formatearFechaCorta(fechaHasta),
-    style: TextStyle(
-    color: Colors.grey.shade300,
-    fontSize: 13,
-    ),
-    ),
-    ),
-    ),
-    if (!todoElDia)
-    InkWell(
-    onTap: () => elegirHora(esInicio: false),
-    child: Padding(
-    padding: const EdgeInsets.symmetric(
-    vertical: 2),
-    child: Text(
-    _formatearHora12(horaHasta),
-    style: const TextStyle(
-    color: vermilionLight,
-    fontSize: 13,
-    fontWeight: FontWeight.w600,
-    ),
-    ),
-    ),
-    ),
-    ],
-    ),
-    const SizedBox(width: 8),
-    InkWell(
-    onTap: () => elegirFecha(esInicio: false),
-    child: const Icon(Icons.chevron_right,
-    color: vermilionLight),
-    ),
-    ],
-    ),
-    ],
-    ),
-    ),
-    ],
-    ),
-    ),
-    const SizedBox(height: 12),
+                      // Tarjeta: Todo el dia, Desde, Hasta
+                      Container(
+                        decoration: BoxDecoration(
+                          color: cardGrey,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: borderGrey, width: 1.5),
+                        ),
+                        child: Column(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 8),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text(
+                                    'Todo el dia',
+                                    style: TextStyle(
+                                        color: Colors.white, fontSize: 15),
+                                  ),
+                                  Switch(
+                                    value: todoElDia,
+                                    activeThumbColor: Colors.white,
+                                    activeTrackColor: vermilionPrimary,
+                                    inactiveThumbColor: Colors.grey.shade400,
+                                    inactiveTrackColor: surfaceBlack,
+                                    onChanged: (v) {
+                                      cerrarTeclado();
+                                      setModalState(() => todoElDia = v);
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 10),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text(
+                                    'Desde',
+                                    style: TextStyle(
+                                        color: Colors.white, fontSize: 15),
+                                  ),
+                                  Row(
+                                    children: [
+                                      Column(
+                                        crossAxisAlignment: CrossAxisAlignment.end,
+                                        children: [
+                                          InkWell(
+                                            onTap: () => elegirFecha(esInicio: true),
+                                            child: Padding(
+                                              padding: const EdgeInsets.symmetric(
+                                                  vertical: 2),
+                                              child: Text(
+                                                _formatearFechaCorta(fechaDesde),
+                                                style: TextStyle(
+                                                  color: Colors.grey.shade300,
+                                                  fontSize: 13,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          if (!todoElDia)
+                                            InkWell(
+                                              onTap: () => elegirHora(esInicio: true),
+                                              child: Padding(
+                                                padding: const EdgeInsets.symmetric(
+                                                    vertical: 2),
+                                                child: Text(
+                                                  _formatearHora12(horaDesde),
+                                                  style: const TextStyle(
+                                                    color: vermilionLight,
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(width: 8),
+                                      InkWell(
+                                        onTap: () => elegirFecha(esInicio: true),
+                                        child: const Icon(Icons.chevron_right,
+                                            color: vermilionLight),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 10),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text(
+                                    'Hasta',
+                                    style: TextStyle(
+                                        color: Colors.white, fontSize: 15),
+                                  ),
+                                  Row(
+                                    children: [
+                                      Column(
+                                        crossAxisAlignment: CrossAxisAlignment.end,
+                                        children: [
+                                          InkWell(
+                                            onTap: () => elegirFecha(esInicio: false),
+                                            child: Padding(
+                                              padding: const EdgeInsets.symmetric(
+                                                  vertical: 2),
+                                              child: Text(
+                                                _formatearFechaCorta(fechaHasta),
+                                                style: TextStyle(
+                                                  color: Colors.grey.shade300,
+                                                  fontSize: 13,
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                          if (!todoElDia)
+                                            InkWell(
+                                              onTap: () => elegirHora(esInicio: false),
+                                              child: Padding(
+                                                padding: const EdgeInsets.symmetric(
+                                                    vertical: 2),
+                                                child: Text(
+                                                  _formatearHora12(horaHasta),
+                                                  style: const TextStyle(
+                                                    color: vermilionLight,
+                                                    fontSize: 13,
+                                                    fontWeight: FontWeight.w600,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(width: 8),
+                                      InkWell(
+                                        onTap: () => elegirFecha(esInicio: false),
+                                        child: const Icon(Icons.chevron_right,
+                                            color: vermilionLight),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
 
-    // Tarjeta: Repetir
-    Container(
-    decoration: BoxDecoration(
-    color: cardGrey,
-    borderRadius: BorderRadius.circular(18),
-    border: Border.all(color: borderGrey, width: 1.5),
-    ),
-    child: InkWell(
-    borderRadius: BorderRadius.circular(18),
-    onTap: () => elegirOpcionLista(
-    titulo: 'Repetir',
-    opciones: opcionesRepetir,
-    actual: repetir,
-    onSelect: (val) => setModalState(() => repetir = val),
-    ),
-    child: Padding(
-    padding: const EdgeInsets.symmetric(
-    horizontal: 16, vertical: 14),
-    child: Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-    children: [
-    const Text(
-    'Repetir',
-    style: TextStyle(
-    color: Colors.white, fontSize: 15),
-    ),
-    Row(
-    children: [
-    Text(
-    repetir,
-    style: const TextStyle(
-    color: vermilionLight,
-    fontSize: 14,
-    fontWeight: FontWeight.w500,
-    ),
-    ),
-    const SizedBox(width: 6),
-    const Icon(Icons.chevron_right,
-    color: vermilionLight),
-    ],
-    ),
-    ],
-    ),
-    ),
-    ),
-    ),
-    const SizedBox(height: 12),
+                      // Tarjeta: Repetir
+                      Container(
+                        decoration: BoxDecoration(
+                          color: cardGrey,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: borderGrey, width: 1.5),
+                        ),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(18),
+                          onTap: () => elegirOpcionLista(
+                            titulo: 'Repetir',
+                            opciones: opcionesRepetir,
+                            actual: repetir,
+                            onSelect: (val) => setModalState(() => repetir = val),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 14),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Text(
+                                  'Repetir',
+                                  style: TextStyle(
+                                      color: Colors.white, fontSize: 15),
+                                ),
+                                Row(
+                                  children: [
+                                    Text(
+                                      repetir,
+                                      style: const TextStyle(
+                                        color: vermilionLight,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    const Icon(Icons.chevron_right,
+                                        color: vermilionLight),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
 
-    // Tarjeta: Recordatorios + Recordatorios con alarma
-    Container(
-    decoration: BoxDecoration(
-    color: cardGrey,
-    borderRadius: BorderRadius.circular(18),
-    border: Border.all(color: borderGrey, width: 1.5),
-    ),
-    child: Column(
-    children: [
-    InkWell(
-    borderRadius: const BorderRadius.vertical(
-    top: Radius.circular(18)),
-    onTap: () => elegirOpcionLista(
-    titulo: 'Recordatorios',
-    opciones: opcionesRecordatorio,
-    actual: recordatorio,
-    onSelect: (val) =>
-    setModalState(() => recordatorio = val),
-    ),
-    child: Padding(
-    padding: const EdgeInsets.symmetric(
-    horizontal: 16, vertical: 14),
-    child: Row(
-    mainAxisAlignment:
-    MainAxisAlignment.spaceBetween,
-    children: [
-    const Text(
-    'Recordatorios',
-    style: TextStyle(
-    color: Colors.white, fontSize: 15),
-    ),
-    Row(
-    children: [
-    Text(
-    recordatorio,
-    style: TextStyle(
-    color: Colors.grey.shade300,
-    fontSize: 13,
-    ),
-    ),
-    const SizedBox(width: 6),
-    const Icon(Icons.chevron_right,
-    color: vermilionLight),
-    ],
-    ),
-    ],
-    ),
-    ),
-    ),
-    Padding(
-    padding: const EdgeInsets.symmetric(
-    horizontal: 16, vertical: 8),
-    child: Row(
-    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-    children: [
-    const Text(
-    'Recordatorios con alarma',
-    style: TextStyle(
-    color: Colors.white, fontSize: 15),
-    ),
-    Switch(
-    value: recordatorioConAlarma,
-    activeThumbColor: Colors.white,
-    activeTrackColor: vermilionPrimary,
-    inactiveThumbColor: Colors.grey.shade400,
-    inactiveTrackColor: surfaceBlack,
-    onChanged: (v) {
-    cerrarTeclado();
-    setModalState(
-    () => recordatorioConAlarma = v);
-    },
-    ),
-    ],
-    ),
-    ),
-    ],
-    ),
-    ),
-    const SizedBox(height: 12),
+                      // Tarjeta: Recordatorios + Recordatorios con alarma
+                      Container(
+                        decoration: BoxDecoration(
+                          color: cardGrey,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: borderGrey, width: 1.5),
+                        ),
+                        child: Column(
+                          children: [
+                            InkWell(
+                              borderRadius: const BorderRadius.vertical(
+                                  top: Radius.circular(18)),
+                              onTap: () => elegirOpcionLista(
+                                titulo: 'Recordatorios',
+                                opciones: opcionesRecordatorio,
+                                actual: recordatorio,
+                                onSelect: (val) =>
+                                    setModalState(() => recordatorio = val),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 16, vertical: 14),
+                                child: Row(
+                                  mainAxisAlignment:
+                                  MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    const Text(
+                                      'Recordatorios',
+                                      style: TextStyle(
+                                          color: Colors.white, fontSize: 15),
+                                    ),
+                                    Row(
+                                      children: [
+                                        Text(
+                                          recordatorio,
+                                          style: TextStyle(
+                                            color: Colors.grey.shade300,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        const Icon(Icons.chevron_right,
+                                            color: vermilionLight),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 8),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text(
+                                    'Recordatorios con alarma',
+                                    style: TextStyle(
+                                        color: Colors.white, fontSize: 15),
+                                  ),
+                                  Switch(
+                                    value: recordatorioConAlarma,
+                                    activeThumbColor: Colors.white,
+                                    activeTrackColor: vermilionPrimary,
+                                    inactiveThumbColor: Colors.grey.shade400,
+                                    inactiveTrackColor: surfaceBlack,
+                                    onChanged: (v) {
+                                      cerrarTeclado();
+                                      setModalState(
+                                              () => recordatorioConAlarma = v);
+                                    },
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
 
-    // Tarjeta: Invitados y Descripcion (solo abren teclado al tocar cada cuadro)
-    Container(
-    padding:
-    const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-    decoration: BoxDecoration(
-    color: cardGrey,
-    borderRadius: BorderRadius.circular(18),
-    border: Border.all(color: borderGrey, width: 1.5),
-    ),
-    child: Column(
-    children: [
-    TextField(
-    controller: invitadosController,
-    focusNode: invitadosFocusNode,
-    autofocus: false,
-    onTapOutside: (_) => invitadosFocusNode.unfocus(),
-    style: const TextStyle(
-    color: Colors.white, fontSize: 15),
-    decoration: InputDecoration(
-    border: InputBorder.none,
-    hintText: 'Invitados',
-    hintStyle: TextStyle(
-    color: Colors.grey.shade400, fontSize: 15),
-    ),
-    ),
-    const Divider(color: borderGrey, height: 1),
-    TextField(
-    controller: descripcionController,
-    focusNode: descripcionFocusNode,
-    autofocus: false,
-    onTapOutside: (_) => descripcionFocusNode.unfocus(),
-    maxLines: 2,
-    minLines: 1,
-    style: const TextStyle(
-    color: Colors.white, fontSize: 15),
-    decoration: InputDecoration(
-    border: InputBorder.none,
-    hintText: 'Descripcion',
-    hintStyle: TextStyle(
-    color: Colors.grey.shade400, fontSize: 15),
-    ),
-    ),
-    ],
-    ),
-    ),
-    ],
-    ),
-    ),
-    ),
-    );
-    },
-    );
-    },
+                      // Tarjeta: Invitados y Descripcion (solo abren teclado al tocar cada cuadro)
+                      Container(
+                        padding:
+                        const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: cardGrey,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: borderGrey, width: 1.5),
+                        ),
+                        child: Column(
+                          children: [
+                            TextField(
+                              controller: invitadosController,
+                              focusNode: invitadosFocusNode,
+                              autofocus: false,
+                              onTapOutside: (_) => invitadosFocusNode.unfocus(),
+                              style: const TextStyle(
+                                  color: Colors.white, fontSize: 15),
+                              decoration: InputDecoration(
+                                border: InputBorder.none,
+                                hintText: 'Invitados',
+                                hintStyle: TextStyle(
+                                    color: Colors.grey.shade400, fontSize: 15),
+                              ),
+                            ),
+                            const Divider(color: borderGrey, height: 1),
+                            TextField(
+                              controller: descripcionController,
+                              focusNode: descripcionFocusNode,
+                              autofocus: false,
+                              onTapOutside: (_) => descripcionFocusNode.unfocus(),
+                              maxLines: 2,
+                              minLines: 1,
+                              style: const TextStyle(
+                                  color: Colors.white, fontSize: 15),
+                              decoration: InputDecoration(
+                                border: InputBorder.none,
+                                hintText: 'Descripcion',
+                                hintStyle: TextStyle(
+                                    color: Colors.grey.shade400, fontSize: 15),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        );
+      },
     );
   }
 

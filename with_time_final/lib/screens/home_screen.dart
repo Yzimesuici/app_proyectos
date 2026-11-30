@@ -1,6 +1,14 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:audioplayers/audioplayers.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'calendar_screen.dart';
 import 'ubicacion_screen.dart';
 
@@ -76,22 +84,38 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class _AlarmTheme {
+class _AlarmSoundOption {
   final String id;
   final String nombre;
   final String descripcion;
-  final IconData icono;
-  final int pulsos;
-  final Duration pausaEntrePulsos;
+  final String ruta;
+  final bool esPersonalizado;
 
-  const _AlarmTheme({
+  const _AlarmSoundOption({
     required this.id,
     required this.nombre,
     required this.descripcion,
-    required this.icono,
-    required this.pulsos,
-    required this.pausaEntrePulsos,
+    required this.ruta,
+    this.esPersonalizado = false,
   });
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'nombre': nombre,
+    'descripcion': descripcion,
+    'ruta': ruta,
+    'esPersonalizado': esPersonalizado,
+  };
+
+  factory _AlarmSoundOption.fromJson(Map<String, dynamic> json) {
+    return _AlarmSoundOption(
+      id: (json['id'] ?? '').toString(),
+      nombre: (json['nombre'] ?? 'Tono').toString(),
+      descripcion: (json['descripcion'] ?? 'Audio personalizado').toString(),
+      ruta: (json['ruta'] ?? '').toString(),
+      esPersonalizado: json['esPersonalizado'] == true,
+    );
+  }
 }
 
 class _AlarmItem {
@@ -105,7 +129,8 @@ class _AlarmItem {
   bool vibrar;
   bool unaSolaVez;
   bool concentracion;
-  String tono;
+  String tonoId;
+  String tonoNombre;
   DateTime? ultimaActivacion;
 
   _AlarmItem({
@@ -119,7 +144,8 @@ class _AlarmItem {
     this.vibrar = true,
     this.unaSolaVez = false,
     this.concentracion = false,
-    this.tono = 'Amanecer suave',
+    this.tonoId = 'tono_1',
+    this.tonoNombre = 'Tono 1',
   });
 
   int get hora24 {
@@ -174,6 +200,38 @@ class _AlarmItem {
 
     return true;
   }
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'hora12': hora12,
+    'minuto': minuto,
+    'esPm': esPm,
+    'etiqueta': etiqueta,
+    'dias': dias,
+    'activa': activa,
+    'vibrar': vibrar,
+    'unaSolaVez': unaSolaVez,
+    'concentracion': concentracion,
+    'tonoId': tonoId,
+    'tonoNombre': tonoNombre,
+  };
+
+  factory _AlarmItem.fromJson(Map<String, dynamic> json) {
+    return _AlarmItem(
+      id: (json['id'] ?? '').toString(),
+      hora12: (json['hora12'] as num?)?.toInt() ?? 7,
+      minuto: (json['minuto'] as num?)?.toInt() ?? 0,
+      esPm: json['esPm'] == true,
+      etiqueta: (json['etiqueta'] ?? 'Alarma').toString(),
+      dias: (json['dias'] as List<dynamic>? ?? []).map((e) => e.toString()).toList(),
+      activa: json['activa'] != false,
+      vibrar: json['vibrar'] != false,
+      unaSolaVez: json['unaSolaVez'] == true,
+      concentracion: json['concentracion'] == true,
+      tonoId: (json['tonoId'] ?? 'tono_1').toString(),
+      tonoNombre: (json['tonoNombre'] ?? 'Tono 1').toString(),
+    );
+  }
 }
 
 class _AlarmHomeTab extends StatefulWidget {
@@ -192,50 +250,41 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
   static const Color textDark = Color(0xFF4A2511);
   static const Color textMuted = Color(0xFF8C7A6B);
 
-  static const List<_AlarmTheme> _cuatroTemasAlarma = [
-    _AlarmTheme(
-      id: 'amanecer',
-      nombre: 'Amanecer suave',
-      descripcion: 'Tono gradual de inicio de día',
-      icono: Icons.wb_twilight,
-      pulsos: 2,
-      pausaEntrePulsos: Duration(milliseconds: 550),
+  static const String _prefsAlarmsKey = 'with_time_alarms_v1';
+  static const String _prefsCustomSoundsKey = 'with_time_custom_sounds_v1';
+
+  static const List<_AlarmSoundOption> _tonosPredeterminados = [
+    _AlarmSoundOption(
+      id: 'tono_1',
+      nombre: 'Tono 1',
+      descripcion: 'Tono predeterminado 1 (completo)',
+      ruta: 'sounds/tono_1.mp3',
+      esPersonalizado: false,
     ),
-    _AlarmTheme(
-      id: 'campana',
-      nombre: 'Campana clásica',
-      descripcion: 'Timbre claro y rítmico',
-      icono: Icons.notifications_active,
-      pulsos: 3,
-      pausaEntrePulsos: Duration(milliseconds: 420),
-    ),
-    _AlarmTheme(
-      id: 'pulso',
-      nombre: 'Pulso digital',
-      descripcion: 'Señal firme de alerta',
-      icono: Icons.graphic_eq,
-      pulsos: 4,
-      pausaEntrePulsos: Duration(milliseconds: 260),
-    ),
-    _AlarmTheme(
-      id: 'brisa',
-      nombre: 'Brisa matinal',
-      descripcion: 'Alerta ligera y constante',
-      icono: Icons.spa,
-      pulsos: 2,
-      pausaEntrePulsos: Duration(milliseconds: 650),
+    _AlarmSoundOption(
+      id: 'tono_2',
+      nombre: 'Tono 2',
+      descripcion: 'Tono predeterminado 2 (completo)',
+      ruta: 'sounds/tono_2.mp3',
+      esPersonalizado: false,
     ),
   ];
+
+  final List<_AlarmSoundOption> _tonosPersonalizados = [];
+  final List<_AlarmItem> _alarmas = [];
+
+  final AudioPlayer _alarmPlayer = AudioPlayer();
+  final AudioPlayer _previewPlayer = AudioPlayer();
+  StreamSubscription<void>? _previewCompleteSub;
 
   bool _isEditingOrCreating = false;
   String? _editingAlarmId;
 
-  final List<_AlarmItem> _alarmas = [];
-
   Timer? _clockTimer;
-  Timer? _ringLoopTimer;
+  Timer? _vibrateLoopTimer;
   _AlarmItem? _alarmaSonando;
   bool _isPlayingPreview = false;
+  String? _previewingSoundId;
 
   double _hourDragDelta = 0;
   double _minuteDragDelta = 0;
@@ -250,12 +299,28 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
   bool _vibrar = true;
   bool _unaSolaVez = false;
   bool _concentracion = false;
-  String _selectedTone = 'Amanecer suave';
+  String _selectedToneId = 'tono_1';
+
+  List<_AlarmSoundOption> get _todosLosTonos => [
+    ..._tonosPredeterminados,
+    ..._tonosPersonalizados,
+  ];
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+
+    _previewCompleteSub = _previewPlayer.onPlayerComplete.listen((_) {
+      if (mounted) {
+        setState(() {
+          _isPlayingPreview = false;
+          _previewingSoundId = null;
+        });
+      }
+    });
+
+    _cargarDatosGuardados();
     _iniciarRelojAlarmas();
   }
 
@@ -263,7 +328,10 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _clockTimer?.cancel();
-    _ringLoopTimer?.cancel();
+    _vibrateLoopTimer?.cancel();
+    _previewCompleteSub?.cancel();
+    _alarmPlayer.dispose();
+    _previewPlayer.dispose();
     _nombreController.dispose();
     super.dispose();
   }
@@ -275,11 +343,69 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
     }
   }
 
-  _AlarmTheme _temaPorNombre(String nombre) {
-    return _cuatroTemasAlarma.firstWhere(
-          (t) => t.nombre == nombre,
-      orElse: () => _cuatroTemasAlarma.first,
+  Future<void> _cargarDatosGuardados() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    final String? customSoundsRaw = prefs.getString(_prefsCustomSoundsKey);
+    if (customSoundsRaw != null && customSoundsRaw.isNotEmpty) {
+      final List<dynamic> decoded = jsonDecode(customSoundsRaw) as List<dynamic>;
+      final List<_AlarmSoundOption> cargados = [];
+      for (final item in decoded) {
+        final opt = _AlarmSoundOption.fromJson(Map<String, dynamic>.from(item as Map));
+        if (opt.esPersonalizado && await File(opt.ruta).exists()) {
+          cargados.add(opt);
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _tonosPersonalizados
+            ..clear()
+            ..addAll(cargados);
+        });
+      }
+    }
+
+    final String? alarmsRaw = prefs.getString(_prefsAlarmsKey);
+    if (alarmsRaw != null && alarmsRaw.isNotEmpty) {
+      final List<dynamic> decoded = jsonDecode(alarmsRaw) as List<dynamic>;
+      final List<_AlarmItem> cargadas = decoded
+          .map((e) => _AlarmItem.fromJson(Map<String, dynamic>.from(e as Map)))
+          .toList();
+      if (mounted) {
+        setState(() {
+          _alarmas
+            ..clear()
+            ..addAll(cargadas);
+        });
+      }
+    }
+  }
+
+  Future<void> _guardarAlarmasEnPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final String encoded = jsonEncode(_alarmas.map((a) => a.toJson()).toList());
+    await prefs.setString(_prefsAlarmsKey, encoded);
+  }
+
+  Future<void> _guardarTonosPersonalizadosEnPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    final String encoded =
+    jsonEncode(_tonosPersonalizados.map((t) => t.toJson()).toList());
+    await prefs.setString(_prefsCustomSoundsKey, encoded);
+  }
+
+  _AlarmSoundOption _tonoPorId(String id) {
+    return _todosLosTonos.firstWhere(
+          (t) => t.id == id,
+      orElse: () => _tonosPredeterminados.first,
     );
+  }
+
+  Source _sourceParaTono(_AlarmSoundOption tono) {
+    if (tono.esPersonalizado) {
+      return DeviceFileSource(tono.ruta);
+    }
+    return AssetSource(tono.ruta);
   }
 
   void _iniciarRelojAlarmas() {
@@ -302,55 +428,45 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
           }
           _alarmaSonando = alarma;
         });
+        _guardarAlarmasEnPrefs();
         _empezarBucleAlarma(alarma);
         break;
       }
     }
   }
 
-  Future<void> _ejecutarSecuenciaTema(
-      _AlarmTheme tema, {
-        required bool vibrar,
-        required bool concentracion,
-      }) async {
-    final int totalPulsos = concentracion ? 1 : tema.pulsos;
-    for (int i = 0; i < totalPulsos; i++) {
-      if (!mounted) return;
+  Future<void> _empezarBucleAlarma(_AlarmItem alarma) async {
+    await _detenerPreview();
+    _vibrateLoopTimer?.cancel();
+
+    final _AlarmSoundOption tono = _tonoPorId(alarma.tonoId);
+
+    try {
+      await _alarmPlayer.stop();
+      await _alarmPlayer.setReleaseMode(ReleaseMode.loop);
+      await _alarmPlayer.setVolume(alarma.concentracion ? 0.55 : 1.0);
+      await _alarmPlayer.play(_sourceParaTono(tono));
+    } catch (_) {
       SystemSound.play(SystemSoundType.alert);
-      if (vibrar) {
+    }
+
+    if (alarma.vibrar) {
+      HapticFeedback.heavyImpact();
+      _vibrateLoopTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+        if (!mounted || _alarmaSonando == null) {
+          _vibrateLoopTimer?.cancel();
+          return;
+        }
         HapticFeedback.heavyImpact();
-      }
-      if (i < totalPulsos - 1) {
-        await Future<void>.delayed(tema.pausaEntrePulsos);
-      }
+      });
     }
   }
 
-  void _empezarBucleAlarma(_AlarmItem alarma) {
-    _ringLoopTimer?.cancel();
-    final _AlarmTheme tema = _temaPorNombre(alarma.tono);
-
-    _ejecutarSecuenciaTema(
-      tema,
-      vibrar: alarma.vibrar,
-      concentracion: alarma.concentracion,
-    );
-
-    _ringLoopTimer = Timer.periodic(const Duration(seconds: 3), (_) {
-      if (!mounted || _alarmaSonando == null) {
-        _ringLoopTimer?.cancel();
-        return;
-      }
-      _ejecutarSecuenciaTema(
-        tema,
-        vibrar: alarma.vibrar,
-        concentracion: alarma.concentracion,
-      );
-    });
-  }
-
-  void _detenerAlarmaSonando() {
-    _ringLoopTimer?.cancel();
+  Future<void> _detenerAlarmaSonando() async {
+    _vibrateLoopTimer?.cancel();
+    try {
+      await _alarmPlayer.stop();
+    } catch (_) {}
     if (mounted) {
       setState(() {
         _alarmaSonando = null;
@@ -358,9 +474,12 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
     }
   }
 
-  void _posponerAlarmaSonando() {
+  Future<void> _posponerAlarmaSonando() async {
     final _AlarmItem? actual = _alarmaSonando;
-    _ringLoopTimer?.cancel();
+    _vibrateLoopTimer?.cancel();
+    try {
+      await _alarmPlayer.stop();
+    } catch (_) {}
     if (actual == null || !mounted) return;
 
     final DateTime nuevaHora = DateTime.now().add(const Duration(minutes: 5));
@@ -376,27 +495,154 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
       actual.ultimaActivacion = null;
       _alarmaSonando = null;
     });
+    await _guardarAlarmasEnPrefs();
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Alarma pospuesta a ${actual.horaFormateada}'),
-        backgroundColor: textDark,
-      ),
-    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Alarma pospuesta a ${actual.horaFormateada}'),
+          backgroundColor: textDark,
+        ),
+      );
+    }
   }
 
-  Future<void> _probarTemaSeleccionado(String nombreTema) async {
-    if (_isPlayingPreview) return;
-    setState(() => _isPlayingPreview = true);
-    final _AlarmTheme tema = _temaPorNombre(nombreTema);
-    await _ejecutarSecuenciaTema(
-      tema,
-      vibrar: _vibrar,
-      concentracion: _concentracion,
-    );
+  Future<void> _detenerPreview() async {
+    try {
+      await _previewPlayer.stop();
+    } catch (_) {}
     if (mounted) {
-      setState(() => _isPlayingPreview = false);
+      setState(() {
+        _isPlayingPreview = false;
+        _previewingSoundId = null;
+      });
     }
+  }
+
+  Future<void> _probarTonoCompleto(
+      String tonoId, {
+        VoidCallback? onSheetStateChanged,
+      }) async {
+    if (_isPlayingPreview && _previewingSoundId == tonoId) {
+      await _detenerPreview();
+      onSheetStateChanged?.call();
+      return;
+    }
+
+    await _detenerPreview();
+    final _AlarmSoundOption tono = _tonoPorId(tonoId);
+
+    try {
+      await _previewPlayer.setReleaseMode(ReleaseMode.stop);
+      await _previewPlayer.setVolume(_concentracion ? 0.55 : 1.0);
+      await _previewPlayer.play(_sourceParaTono(tono));
+      if (_vibrar) {
+        HapticFeedback.mediumImpact();
+      }
+      if (mounted) {
+        setState(() {
+          _isPlayingPreview = true;
+          _previewingSoundId = tono.id;
+        });
+      }
+      onSheetStateChanged?.call();
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('No se pudo reproducir "${tono.nombre}". Verifica el archivo.'),
+            backgroundColor: textDark,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<_AlarmSoundOption?> _agregarTonoDesdeDispositivo() async {
+    try {
+      const XTypeGroup audioTypeGroup = XTypeGroup(
+        label: 'Audio',
+        extensions: <String>['mp3', 'wav', 'ogg', 'm4a', 'aac', 'flac'],
+      );
+
+      final XFile? picked = await openFile(
+        acceptedTypeGroups: <XTypeGroup>[audioTypeGroup],
+      );
+
+      if (picked == null) return null;
+
+      final String sourcePath = picked.path;
+      if (sourcePath.isEmpty) return null;
+
+      final Directory appDir = await getApplicationDocumentsDirectory();
+      final Directory soundsDir = Directory('${appDir.path}/alarm_sounds');
+      if (!await soundsDir.exists()) {
+        await soundsDir.create(recursive: true);
+      }
+
+      final String rawName = picked.name.isNotEmpty ? picked.name : sourcePath.split(Platform.pathSeparator).last;
+      final String dotPart = rawName.contains('.') ? rawName.split('.').last.toLowerCase() : 'mp3';
+      final String extension = dotPart.isEmpty ? 'mp3' : dotPart;
+      final String id = 'custom_${DateTime.now().millisecondsSinceEpoch}';
+      final String destPath = '${soundsDir.path}/$id.$extension';
+
+      await File(sourcePath).copy(destPath);
+
+      final String nombreLimpio = rawName.replaceAll(RegExp(r'\.[^.]+$'), '');
+      final _AlarmSoundOption nuevoTono = _AlarmSoundOption(
+        id: id,
+        nombre: nombreLimpio.isEmpty ? 'Mi tono' : nombreLimpio,
+        descripcion: 'Sonido propio (${extension.toUpperCase()})',
+        ruta: destPath,
+        esPersonalizado: true,
+      );
+
+      setState(() {
+        _tonosPersonalizados.add(nuevoTono);
+      });
+      await _guardarTonosPersonalizadosEnPrefs();
+
+      return nuevoTono;
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('No se pudo importar el archivo de audio.'),
+            backgroundColor: textDark,
+          ),
+        );
+      }
+      return null;
+    }
+  }
+
+  Future<void> _eliminarTonoPersonalizado(_AlarmSoundOption tono) async {
+    if (!tono.esPersonalizado) return;
+    if (_previewingSoundId == tono.id) {
+      await _detenerPreview();
+    }
+    try {
+      final File f = File(tono.ruta);
+      if (await f.exists()) {
+        await f.delete();
+      }
+    } catch (_) {}
+
+    setState(() {
+      _tonosPersonalizados.removeWhere((t) => t.id == tono.id);
+      if (_selectedToneId == tono.id) {
+        _selectedToneId = _tonosPredeterminados.first.id;
+      }
+      for (final alarma in _alarmas) {
+        if (alarma.tonoId == tono.id) {
+          alarma.tonoId = _tonosPredeterminados.first.id;
+          alarma.tonoNombre = _tonosPredeterminados.first.nombre;
+        }
+      }
+    });
+
+    await _guardarTonosPersonalizadosEnPrefs();
+    await _guardarAlarmasEnPrefs();
   }
 
   String get _inicialesUsuario {
@@ -410,6 +656,7 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
   }
 
   void _abrirNuevaAlarma() {
+    _detenerPreview();
     setState(() {
       _editingAlarmId = null;
       _selectedHour12 = 7;
@@ -420,13 +667,14 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
       _vibrar = true;
       _unaSolaVez = false;
       _concentracion = false;
-      _selectedTone = _cuatroTemasAlarma.first.nombre;
+      _selectedToneId = _tonosPredeterminados.first.id;
       _isEditingOrCreating = true;
     });
   }
 
   void _abrirEditarAlarma(_AlarmItem alarma) {
-    final _AlarmTheme temaValido = _temaPorNombre(alarma.tono);
+    _detenerPreview();
+    final _AlarmSoundOption tonoValido = _tonoPorId(alarma.tonoId);
     setState(() {
       _editingAlarmId = alarma.id;
       _selectedHour12 = alarma.hora12;
@@ -439,18 +687,19 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
       _vibrar = alarma.vibrar;
       _unaSolaVez = alarma.unaSolaVez;
       _concentracion = alarma.concentracion;
-      _selectedTone = temaValido.nombre;
+      _selectedToneId = tonoValido.id;
       _isEditingOrCreating = true;
     });
   }
 
-  void _guardarAlarma() {
+  Future<void> _guardarAlarma() async {
+    await _detenerPreview();
     final String etiqueta = _nombreController.text.trim().isEmpty
         ? 'Alarma'
         : _nombreController.text.trim();
     final List<String> diasOrdenados =
     _todosLosDias.where((d) => _diasSeleccionados.contains(d)).toList();
-    final String tonoSeguro = _temaPorNombre(_selectedTone).nombre;
+    final _AlarmSoundOption tonoSeguro = _tonoPorId(_selectedToneId);
 
     setState(() {
       if (_editingAlarmId != null) {
@@ -467,7 +716,8 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
             vibrar: _vibrar,
             unaSolaVez: _unaSolaVez,
             concentracion: _concentracion,
-            tono: tonoSeguro,
+            tonoId: tonoSeguro.id,
+            tonoNombre: tonoSeguro.nombre,
           );
         }
       } else {
@@ -484,7 +734,8 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
             vibrar: _vibrar,
             unaSolaVez: _unaSolaVez,
             concentracion: _concentracion,
-            tono: tonoSeguro,
+            tonoId: tonoSeguro.id,
+            tonoNombre: tonoSeguro.nombre,
           ),
         );
       }
@@ -492,15 +743,18 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
       _nombreController.clear();
       _isEditingOrCreating = false;
     });
+
+    await _guardarAlarmasEnPrefs();
   }
 
-  void _eliminarAlarma(String id) {
+  Future<void> _eliminarAlarma(String id) async {
     if (_alarmaSonando?.id == id) {
-      _detenerAlarmaSonando();
+      await _detenerAlarmaSonando();
     }
     setState(() {
       _alarmas.removeWhere((item) => item.id == id);
     });
+    await _guardarAlarmasEnPrefs();
   }
 
   Future<void> _escribirHoraManual() async {
@@ -603,7 +857,7 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
   }
 
   Future<void> _seleccionarTono() async {
-    String tempTone = _temaPorNombre(_selectedTone).nombre;
+    String tempToneId = _tonoPorId(_selectedToneId).id;
 
     await showModalBottomSheet<void>(
       context: context,
@@ -615,71 +869,154 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
       builder: (sheetContext) {
         return StatefulBuilder(
           builder: (context, setSheetState) {
+            final List<_AlarmSoundOption> listaTonos = _todosLosTonos;
+
             return SafeArea(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  14,
+                  16,
+                  16 + MediaQuery.of(context).viewInsets.bottom,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Text(
-                      'Elige uno de los 4 temas',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: textDark,
-                      ),
-                    ),
-                    const SizedBox(height: 10),
-                    ..._cuatroTemasAlarma.map((tema) {
-                      final bool isCurrent = tempTone == tema.nombre;
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        decoration: BoxDecoration(
-                          color: isCurrent ? cardSoft : cardWhite,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: isCurrent
-                                ? accentOrange
-                                : textDark.withValues(alpha: 0.1),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Selecciona o agrega un tono',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            color: textDark,
                           ),
                         ),
-                        child: ListTile(
-                          leading: Icon(
-                            tema.icono,
-                            color: isCurrent ? accentOrange : textDark,
-                          ),
-                          title: Text(
-                            tema.nombre,
+                        TextButton.icon(
+                          onPressed: () async {
+                            final _AlarmSoundOption? nuevo =
+                            await _agregarTonoDesdeDispositivo();
+                            if (nuevo != null) {
+                              setSheetState(() {
+                                tempToneId = nuevo.id;
+                              });
+                            }
+                          },
+                          icon: const Icon(Icons.add_circle_outline,
+                              size: 18, color: accentOrange),
+                          label: const Text(
+                            'Agregar mío',
                             style: TextStyle(
-                              color: textDark,
-                              fontWeight: isCurrent ? FontWeight.w700 : FontWeight.w600,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              color: accentOrange,
                             ),
                           ),
-                          subtitle: Text(
-                            tema.descripcion,
-                            style: const TextStyle(fontSize: 12, color: textMuted),
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconButton(
-                                tooltip: 'Probar tono',
-                                icon: const Icon(Icons.play_circle_fill, color: accentOrange),
-                                onPressed: () async {
-                                  setSheetState(() => tempTone = tema.nombre);
-                                  await _probarTemaSeleccionado(tema.nombre);
-                                },
-                              ),
-                              if (isCurrent)
-                                const Icon(Icons.check_circle, color: accentOrange),
-                            ],
-                          ),
-                          onTap: () {
-                            setSheetState(() => tempTone = tema.nombre);
-                          },
                         ),
-                      );
-                    }),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: MediaQuery.of(context).size.height * 0.48,
+                      ),
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: listaTonos.length,
+                        itemBuilder: (context, index) {
+                          final tono = listaTonos[index];
+                          final bool isCurrent = tempToneId == tono.id;
+                          final bool isPlayingThis =
+                              _isPlayingPreview && _previewingSoundId == tono.id;
+
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 8),
+                            decoration: BoxDecoration(
+                              color: isCurrent ? cardSoft : cardWhite,
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: isCurrent
+                                    ? accentOrange
+                                    : textDark.withValues(alpha: 0.1),
+                              ),
+                            ),
+                            child: ListTile(
+                              leading: Icon(
+                                tono.esPersonalizado
+                                    ? Icons.audio_file
+                                    : Icons.music_note,
+                                color: isCurrent ? accentOrange : textDark,
+                              ),
+                              title: Text(
+                                tono.nombre,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: textDark,
+                                  fontWeight:
+                                  isCurrent ? FontWeight.w700 : FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                tono.descripcion,
+                                style: const TextStyle(fontSize: 12, color: textMuted),
+                              ),
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  IconButton(
+                                    tooltip: isPlayingThis
+                                        ? 'Detener vista previa'
+                                        : 'Escuchar tono completo',
+                                    icon: Icon(
+                                      isPlayingThis
+                                          ? Icons.stop_circle
+                                          : Icons.play_circle_fill,
+                                      color: accentOrange,
+                                    ),
+                                    onPressed: () async {
+                                      setSheetState(() => tempToneId = tono.id);
+                                      await _probarTonoCompleto(
+                                        tono.id,
+                                        onSheetStateChanged: () {
+                                          if (sheetContext.mounted) {
+                                            setSheetState(() {});
+                                          }
+                                        },
+                                      );
+                                    },
+                                  ),
+                                  if (tono.esPersonalizado)
+                                    IconButton(
+                                      tooltip: 'Quitar tono personalizado',
+                                      icon: const Icon(Icons.delete_outline,
+                                          size: 20, color: textMuted),
+                                      onPressed: () async {
+                                        await _eliminarTonoPersonalizado(tono);
+                                        if (sheetContext.mounted) {
+                                          setSheetState(() {
+                                            if (tempToneId == tono.id) {
+                                              tempToneId =
+                                                  _tonosPredeterminados.first.id;
+                                            }
+                                          });
+                                        }
+                                      },
+                                    ),
+                                  if (isCurrent)
+                                    const Icon(Icons.check_circle,
+                                        color: accentOrange),
+                                ],
+                              ),
+                              onTap: () {
+                                setSheetState(() => tempToneId = tono.id);
+                              },
+                            ),
+                          );
+                        },
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     SizedBox(
                       width: double.infinity,
@@ -693,12 +1030,15 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                             borderRadius: BorderRadius.circular(20),
                           ),
                         ),
-                        onPressed: () {
-                          setState(() => _selectedTone = tempTone);
-                          Navigator.pop(sheetContext);
+                        onPressed: () async {
+                          await _detenerPreview();
+                          setState(() => _selectedToneId = tempToneId);
+                          if (sheetContext.mounted) {
+                            Navigator.pop(sheetContext);
+                          }
                         },
                         child: const Text(
-                          'Usar este tema',
+                          'Usar este tono',
                           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                         ),
                       ),
@@ -711,6 +1051,8 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
         );
       },
     );
+
+    await _detenerPreview();
   }
 
   Widget _buildRingingBanner() {
@@ -745,9 +1087,12 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                   ),
                 ],
               ),
-              Text(
-                alarma.tono,
-                style: const TextStyle(color: Colors.white70, fontSize: 12),
+              Flexible(
+                child: Text(
+                  alarma.tonoNombre,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                ),
               ),
             ],
           ),
@@ -858,6 +1203,7 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
               IconButton(
                 onPressed: () {
                   if (showClose) {
+                    _detenerPreview();
                     setState(() {
                       _isEditingOrCreating = false;
                       _editingAlarmId = null;
@@ -877,6 +1223,9 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
   }
 
   Widget _buildAlarmListView() {
+    final bool isPreviewingSelected =
+        _isPlayingPreview && _previewingSoundId == _selectedToneId;
+
     return Column(
       children: [
         _buildHeader(showClose: false),
@@ -909,7 +1258,7 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
               SizedBox(
                 height: 38,
                 child: OutlinedButton.icon(
-                  onPressed: () => _probarTemaSeleccionado(_selectedTone),
+                  onPressed: () => _probarTonoCompleto(_selectedToneId),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: textDark,
                     side: BorderSide(color: textDark.withValues(alpha: 0.18)),
@@ -918,10 +1267,14 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                       borderRadius: BorderRadius.circular(20),
                     ),
                   ),
-                  icon: const Icon(Icons.volume_up, size: 17, color: accentOrange),
-                  label: const Text(
-                    'Probar tono',
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                  icon: Icon(
+                    isPreviewingSelected ? Icons.stop : Icons.volume_up,
+                    size: 17,
+                    color: accentOrange,
+                  ),
+                  label: Text(
+                    isPreviewingSelected ? 'Detener' : 'Probar tono',
+                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                   ),
                 ),
               ),
@@ -973,7 +1326,8 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                             const SizedBox(width: 6),
                             Text(
                               alarma.resumenDias,
-                              style: const TextStyle(fontSize: 12, color: textMuted),
+                              style: const TextStyle(
+                                  fontSize: 12, color: textMuted),
                             ),
                           ],
                         ),
@@ -983,11 +1337,14 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                             TextButton.icon(
                               onPressed: () => _abrirEditarAlarma(alarma),
                               style: TextButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 2),
                                 minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                tapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
                               ),
-                              icon: const Icon(Icons.edit, size: 15, color: accentOrange),
+                              icon: const Icon(Icons.edit,
+                                  size: 15, color: accentOrange),
                               label: const Text(
                                 'Editar',
                                 style: TextStyle(
@@ -1001,11 +1358,14 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                             TextButton.icon(
                               onPressed: () => _eliminarAlarma(alarma.id),
                               style: TextButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 2),
                                 minimumSize: Size.zero,
-                                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                tapTargetSize:
+                                MaterialTapTargetSize.shrinkWrap,
                               ),
-                              icon: const Icon(Icons.delete_outline, size: 15, color: textMuted),
+                              icon: const Icon(Icons.delete_outline,
+                                  size: 15, color: textMuted),
                               label: const Text(
                                 'Eliminar',
                                 style: TextStyle(
@@ -1037,21 +1397,23 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                           activeThumbColor: Colors.white,
                           activeTrackColor: accentOrange,
                           inactiveThumbColor: Colors.white,
-                          inactiveTrackColor: textMuted.withValues(alpha: 0.25),
-                          onChanged: (value) {
+                          inactiveTrackColor:
+                          textMuted.withValues(alpha: 0.25),
+                          onChanged: (value) async {
                             setState(() {
                               alarma.activa = value;
                               if (value) {
                                 alarma.ultimaActivacion = null;
                               }
                             });
+                            await _guardarAlarmasEnPrefs();
                           },
                         ),
                       ],
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      '${alarma.etiqueta} • ${alarma.tono}',
+                      '${alarma.etiqueta} • ${alarma.tonoNombre}',
                       style: const TextStyle(fontSize: 13, color: textMuted),
                     ),
                   ],
@@ -1069,6 +1431,9 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
     final int nextHour = _selectedHour12 == 12 ? 1 : _selectedHour12 + 1;
     final int prevMin = _selectedMinute == 0 ? 59 : _selectedMinute - 1;
     final int nextMin = _selectedMinute == 59 ? 0 : _selectedMinute + 1;
+    final _AlarmSoundOption tonoActual = _tonoPorId(_selectedToneId);
+    final bool isPreviewingCurrent =
+        _isPlayingPreview && _previewingSoundId == tonoActual.id;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: 28),
@@ -1092,7 +1457,8 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                       onTap: _escribirHoraManual,
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
                           color: cardSoft,
                           borderRadius: BorderRadius.circular(12),
@@ -1111,12 +1477,12 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                 ),
                 const SizedBox(height: 10),
 
-                // Selector deslizable para hora, minutos y a. m. / p. m.
                 GestureDetector(
                   onTap: _escribirHoraManual,
                   child: Container(
                     width: double.infinity,
-                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+                    padding: const EdgeInsets.symmetric(
+                        vertical: 14, horizontal: 16),
                     decoration: BoxDecoration(
                       color: cardSoft,
                       borderRadius: BorderRadius.circular(18),
@@ -1128,17 +1494,23 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                           children: [
                             Text(
                               prevHour.toString().padLeft(2, '0'),
-                              style: TextStyle(fontSize: 17, color: textMuted.withValues(alpha: 0.7)),
+                              style: TextStyle(
+                                  fontSize: 17,
+                                  color: textMuted.withValues(alpha: 0.7)),
                             ),
                             const SizedBox(width: 28),
                             Text(
                               prevMin.toString().padLeft(2, '0'),
-                              style: TextStyle(fontSize: 17, color: textMuted.withValues(alpha: 0.7)),
+                              style: TextStyle(
+                                  fontSize: 17,
+                                  color: textMuted.withValues(alpha: 0.7)),
                             ),
                             const SizedBox(width: 20),
                             Text(
                               _isPm ? 'a. m.' : 'p. m.',
-                              style: TextStyle(fontSize: 13, color: textMuted.withValues(alpha: 0.7)),
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  color: textMuted.withValues(alpha: 0.7)),
                             ),
                           ],
                         ),
@@ -1153,16 +1525,21 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                                   final bool subir = _hourDragDelta < 0;
                                   setState(() {
                                     if (subir) {
-                                      _selectedHour12 = _selectedHour12 == 12 ? 1 : _selectedHour12 + 1;
+                                      _selectedHour12 = _selectedHour12 == 12
+                                          ? 1
+                                          : _selectedHour12 + 1;
                                     } else {
-                                      _selectedHour12 = _selectedHour12 == 1 ? 12 : _selectedHour12 - 1;
+                                      _selectedHour12 = _selectedHour12 == 1
+                                          ? 12
+                                          : _selectedHour12 - 1;
                                     }
                                   });
                                   _hourDragDelta = 0;
                                 }
                               },
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 4),
                                 child: Text(
                                   _selectedHour12.toString().padLeft(2, '0'),
                                   style: const TextStyle(
@@ -1191,16 +1568,21 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                                   final bool subir = _minuteDragDelta < 0;
                                   setState(() {
                                     if (subir) {
-                                      _selectedMinute = _selectedMinute == 59 ? 0 : _selectedMinute + 1;
+                                      _selectedMinute = _selectedMinute == 59
+                                          ? 0
+                                          : _selectedMinute + 1;
                                     } else {
-                                      _selectedMinute = _selectedMinute == 0 ? 59 : _selectedMinute - 1;
+                                      _selectedMinute = _selectedMinute == 0
+                                          ? 59
+                                          : _selectedMinute - 1;
                                     }
                                   });
                                   _minuteDragDelta = 0;
                                 }
                               },
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 4),
                                 child: Text(
                                   _selectedMinute.toString().padLeft(2, '0'),
                                   style: const TextStyle(
@@ -1222,7 +1604,8 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                                 }
                               },
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 4, vertical: 6),
                                 child: Text(
                                   _isPm ? 'p. m.' : 'a. m.',
                                   style: const TextStyle(
@@ -1241,17 +1624,23 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                           children: [
                             Text(
                               nextHour.toString().padLeft(2, '0'),
-                              style: TextStyle(fontSize: 17, color: textMuted.withValues(alpha: 0.7)),
+                              style: TextStyle(
+                                  fontSize: 17,
+                                  color: textMuted.withValues(alpha: 0.7)),
                             ),
                             const SizedBox(width: 28),
                             Text(
                               nextMin.toString().padLeft(2, '0'),
-                              style: TextStyle(fontSize: 17, color: textMuted.withValues(alpha: 0.7)),
+                              style: TextStyle(
+                                  fontSize: 17,
+                                  color: textMuted.withValues(alpha: 0.7)),
                             ),
                             const SizedBox(width: 20),
                             Text(
                               _isPm ? 'a. m.' : 'p. m.',
-                              style: TextStyle(fontSize: 13, color: textMuted.withValues(alpha: 0.7)),
+                              style: TextStyle(
+                                  fontSize: 13,
+                                  color: textMuted.withValues(alpha: 0.7)),
                             ),
                           ],
                         ),
@@ -1263,7 +1652,10 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                 const SizedBox(height: 14),
                 const Text(
                   'Nombre de la alarma',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: textDark),
+                  style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: textDark),
                 ),
                 const SizedBox(height: 6),
                 TextField(
@@ -1274,10 +1666,12 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                     hintStyle: const TextStyle(color: textMuted),
                     filled: true,
                     fillColor: cardWhite,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 10),
                     enabledBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
-                      borderSide: BorderSide(color: textDark.withValues(alpha: 0.12)),
+                      borderSide:
+                      BorderSide(color: textDark.withValues(alpha: 0.12)),
                     ),
                     focusedBorder: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(14),
@@ -1292,10 +1686,15 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                   children: [
                     const Text(
                       'Repetir',
-                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: textDark),
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: textDark),
                     ),
                     Text(
-                      _diasSeleccionados.isEmpty ? 'Solo hoy' : _diasSeleccionados.join(', '),
+                      _diasSeleccionados.isEmpty
+                          ? 'Solo hoy'
+                          : _diasSeleccionados.join(', '),
                       style: const TextStyle(fontSize: 12, color: textMuted),
                     ),
                   ],
@@ -1321,7 +1720,8 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                         decoration: BoxDecoration(
                           color: selected ? textDark : cardWhite,
                           shape: BoxShape.circle,
-                          border: Border.all(color: textDark.withValues(alpha: 0.15)),
+                          border: Border.all(
+                              color: textDark.withValues(alpha: 0.15)),
                         ),
                         alignment: Alignment.center,
                         child: Text(
@@ -1362,7 +1762,8 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                   onTap: _seleccionarTono,
                   borderRadius: BorderRadius.circular(12),
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
+                    padding:
+                    const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
@@ -1380,9 +1781,10 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                               const SizedBox(width: 8),
                               Flexible(
                                 child: Text(
-                                  '($_selectedTone)',
+                                  '(${tonoActual.nombre})',
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(fontSize: 12, color: textMuted),
+                                  style: const TextStyle(
+                                      fontSize: 12, color: textMuted),
                                 ),
                               ),
                             ],
@@ -1392,15 +1794,25 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             IconButton(
-                              tooltip: 'Probar tema',
+                              tooltip: isPreviewingCurrent
+                                  ? 'Detener vista previa'
+                                  : 'Escuchar tono completo',
                               visualDensity: VisualDensity.compact,
                               padding: EdgeInsets.zero,
                               constraints: const BoxConstraints(),
-                              icon: const Icon(Icons.play_arrow, size: 20, color: accentOrange),
-                              onPressed: () => _probarTemaSeleccionado(_selectedTone),
+                              icon: Icon(
+                                isPreviewingCurrent
+                                    ? Icons.stop
+                                    : Icons.play_arrow,
+                                size: 20,
+                                color: accentOrange,
+                              ),
+                              onPressed: () =>
+                                  _probarTonoCompleto(tonoActual.id),
                             ),
                             const SizedBox(width: 8),
-                            const Icon(Icons.chevron_right, size: 22, color: textDark),
+                            const Icon(Icons.chevron_right,
+                                size: 22, color: textDark),
                           ],
                         ),
                       ],
@@ -1427,7 +1839,8 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                       icon: const Icon(Icons.check, size: 17),
                       label: const Text(
                         'Guardar alarma',
-                        style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                        style: TextStyle(
+                            fontSize: 13, fontWeight: FontWeight.w700),
                       ),
                     ),
                   ),

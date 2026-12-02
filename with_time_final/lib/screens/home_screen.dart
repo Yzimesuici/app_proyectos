@@ -885,15 +885,24 @@ class _AlarmHomeTabState extends State<_AlarmHomeTab> with WidgetsBindingObserve
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
-                          'Selecciona o agrega un tono',
-                          style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: textDark,
+                        const Expanded(
+                          child: Text(
+                            'Selecciona o agrega un tono',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: textDark,
+                            ),
                           ),
                         ),
+                        const SizedBox(width: 8),
                         TextButton.icon(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                          ),
                           onPressed: () async {
                             final _AlarmSoundOption? nuevo =
                             await _agregarTonoDesdeDispositivo();

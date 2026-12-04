@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:table_calendar/table_calendar.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
+import '../main.dart' show scheduleCalendarNotification, cancelCalendarNotification;
 import '../models/festivo_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -34,7 +36,7 @@ class EventoLocalModel {
     this.fechaFinStr = '',
     this.horaFin = '',
     this.repetir = 'Nunca',
-    this.recordatorio = 'Cuando el evento inicia',
+    this.recordatorio = '1 hora antes',
     this.recordatorioConAlarma = false,
     this.invitados = '',
     this.descripcion = '',
@@ -69,7 +71,7 @@ class EventoLocalModel {
       fechaFinStr: json['fechaFinStr'] ?? '',
       horaFin: json['horaFin'] ?? '',
       repetir: json['repetir'] ?? 'Nunca',
-      recordatorio: json['recordatorio'] ?? 'Cuando el evento inicia',
+      recordatorio: json['recordatorio'] ?? '1 hora antes',
       recordatorioConAlarma: json['recordatorioConAlarma'] ?? false,
       invitados: json['invitados'] ?? '',
       descripcion: json['descripcion'] ?? '',
@@ -98,8 +100,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
   bool _isLoading = true;
 
   CalendarFormat _calendarFormat = CalendarFormat.month;
-  DateTime _focusedDay = DateTime(2026, 9, 30);
-  DateTime _selectedDay = DateTime(2026, 9, 30);
+  // Rango dinámico: depende del año en el que estamos (ya no está fijo en 2026)
+  final DateTime _primerDia = DateTime(DateTime.now().year - 2, 1, 1);
+  final DateTime _ultimoDia = DateTime(DateTime.now().year + 3, 12, 31);
+  DateTime _focusedDay = DateTime.now();
+  DateTime _selectedDay = DateTime.now();
 
   List<dynamic> _eventosDelDiaSeleccionado = [];
   List<EventoLocalModel> _misEventosLocales = [];
@@ -115,6 +120,8 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
   Future<void> _cargarDatos() async {
     await _cargarEventosLocales();
+    // Reprograma las notificaciones de los próximos recordatorios
+    unawaited(_reprogramarNotificaciones());
     await _cargarApiFestivos();
   }
 
@@ -154,19 +161,15 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
   }
 
-  // 3. CONSUMIR API PUBLICA
+  // 3. CONSUMIR API PUBLICA (festivos de cada año visible en el calendario)
   Future<void> _cargarApiFestivos() async {
     try {
-      final url = Uri.parse('https://date.nager.at/api/v3/PublicHolidays/2026/MX');
-      final response = await http.get(url);
-
-      if (response.statusCode == 200) {
-        final List<dynamic> data = jsonDecode(response.body);
-        _listaFestivosGlobal =
-            data.map((item) => FestivoModel.fromJson(item)).toList();
-      } else {
-        debugPrint('Error HTTP: ${response.statusCode}');
-      }
+      final List<int> anios = [
+        for (int a = _primerDia.year; a <= _ultimoDia.year; a++) a,
+      ];
+      final List<List<FestivoModel>> resultados =
+      await Future.wait(anios.map(_cargarFestivosDelAnio));
+      _listaFestivosGlobal = resultados.expand((lista) => lista).toList();
     } catch (e) {
       debugPrint('Falla de red en API: $e');
     } finally {
@@ -174,155 +177,235 @@ class _CalendarScreenState extends State<CalendarScreen> {
     }
   }
 
-  // Calcula las fechas repetidas a partir de la opcion "repetir"
-  List<DateTime> _expandirFechasRepeticion(EventoLocalModel evento) {
+  Future<List<FestivoModel>> _cargarFestivosDelAnio(int anio) async {
+    try {
+      final url =
+      Uri.parse('https://date.nager.at/api/v3/PublicHolidays/$anio/MX');
+      final response = await http.get(url).timeout(const Duration(seconds: 10));
+      if (response.statusCode == 200) {
+        final List<dynamic> data = jsonDecode(response.body);
+        return data.map((item) => FestivoModel.fromJson(item)).toList();
+      }
+      debugPrint('Error HTTP $anio: ${response.statusCode}');
+    } catch (e) {
+      debugPrint('Festivos $anio no disponibles: $e');
+    }
+    return [];
+  }
+
+  bool _esCumple(String tipo) => tipo == 'Cumpleanos' || tipo == 'Cumpleaños';
+
+  static DateTime _soloFecha(DateTime d) => DateTime(d.year, d.month, d.day);
+
+  // Fechas (solo dia) en las que EMPIEZA cada ocurrencia del evento.
+  // Los cumpleaños se repiten siempre cada año, mismo dia y mes.
+  // Se usa DateTime(y, m, d + n) en vez de sumar Duration(days) para no
+  // desfasar fechas en cambios de horario (Reynosa/Matamoros usan horario de verano).
+  List<DateTime> _iniciosOcurrencias(
+      EventoLocalModel evento, {
+        required DateTime limite,
+        DateTime? desdeFecha,
+      }) {
     final DateTime? base = DateTime.tryParse(evento.fechaStr);
     if (base == null) return [];
 
-    final DateTime inicio = DateTime(base.year, base.month, base.day);
-    final DateTime? finRaw = evento.fechaFinStr.isNotEmpty
-        ? DateTime.tryParse(evento.fechaFinStr)
-        : null;
-    final DateTime finEvento = finRaw != null
-        ? DateTime(finRaw.year, finRaw.month, finRaw.day)
-        : inicio;
-    final DateTime limiteCalendario = DateTime(2026, 12, 31);
+    final DateTime inicio = _soloFecha(base);
+    final bool esCumple = _esCumple(evento.tipoEvento);
+    final String modo = esCumple ? 'Cada ano' : evento.repetir;
+    final List<DateTime> inicios = [];
 
-    final List<DateTime> fechas = [];
-    final int duracionDias = finEvento.difference(inicio).inDays.clamp(0, 365);
-
-    void agregarRangoDesde(DateTime ocurrenciaInicio) {
-      for (int d = 0; d <= duracionDias; d++) {
-        final DateTime dia = ocurrenciaInicio.add(Duration(days: d));
-        if (!dia.isAfter(limiteCalendario)) {
-          fechas.add(DateTime(dia.year, dia.month, dia.day));
-        }
-      }
-    }
-
-    switch (evento.repetir) {
+    switch (modo) {
       case 'Todos los dias':
       case 'Todos los días':
-        DateTime cursor = inicio;
-        while (!cursor.isAfter(limiteCalendario)) {
-          agregarRangoDesde(cursor);
-          cursor = cursor.add(const Duration(days: 1));
+        for (DateTime c = inicio;
+        !c.isAfter(limite);
+        c = DateTime(c.year, c.month, c.day + 1)) {
+          inicios.add(c);
         }
         break;
       case 'Cada semana':
-        DateTime cursor = inicio;
-        while (!cursor.isAfter(limiteCalendario)) {
-          agregarRangoDesde(cursor);
-          cursor = cursor.add(const Duration(days: 7));
+        for (DateTime c = inicio;
+        !c.isAfter(limite);
+        c = DateTime(c.year, c.month, c.day + 7)) {
+          inicios.add(c);
         }
         break;
       case 'Cada mes':
-        int mesIdx = 0;
-        while (true) {
-          final int totalMeses = (inicio.year * 12 + (inicio.month - 1)) + mesIdx;
-          final int anio = totalMeses ~/ 12;
-          final int mes = (totalMeses % 12) + 1;
+        for (int i = 0;; i++) {
+          final int total = inicio.year * 12 + (inicio.month - 1) + i;
+          final int anio = total ~/ 12;
+          final int mes = (total % 12) + 1;
           final int ultimoDiaMes = DateTime(anio, mes + 1, 0).day;
-          final int diaAjustado = inicio.day.clamp(1, ultimoDiaMes);
-          final DateTime cursor = DateTime(anio, mes, diaAjustado);
-          if (cursor.isAfter(limiteCalendario)) break;
-          agregarRangoDesde(cursor);
-          mesIdx++;
+          final int dia = inicio.day.clamp(1, ultimoDiaMes);
+          final DateTime c = DateTime(anio, mes, dia);
+          if (c.isAfter(limite)) break;
+          inicios.add(c);
         }
         break;
       case 'Cada ano':
       case 'Cada año':
-        int anio = inicio.year;
-        while (anio <= limiteCalendario.year) {
-          final int ultimoDiaMes = DateTime(anio, inicio.month + 1, 0).day;
-          final int diaAjustado = inicio.day.clamp(1, ultimoDiaMes);
-          final DateTime cursor = DateTime(anio, inicio.month, diaAjustado);
-          if (!cursor.isBefore(inicio) && !cursor.isAfter(limiteCalendario)) {
-            agregarRangoDesde(cursor);
-          }
-          anio++;
+      // Cumpleaños: tambien aparece en años anteriores al registrado
+        final int anioInicial =
+        (esCumple && desdeFecha != null) ? desdeFecha.year : inicio.year;
+        for (int a = anioInicial; a <= limite.year; a++) {
+          final int ultimoDiaMes = DateTime(a, inicio.month + 1, 0).day;
+          final int dia = inicio.day.clamp(1, ultimoDiaMes);
+          final DateTime c = DateTime(a, inicio.month, dia);
+          if (c.isAfter(limite)) continue;
+          if (!esCumple && c.isBefore(inicio)) continue;
+          inicios.add(c);
         }
         break;
       case 'Nunca':
       default:
-        agregarRangoDesde(inicio);
+        inicios.add(inicio);
         break;
     }
+    return inicios;
+  }
 
+  // Dias del calendario que ocupa el evento (incluye rangos Desde/Hasta)
+  List<DateTime> _expandirFechasRepeticion(EventoLocalModel evento) {
+    final DateTime? base = DateTime.tryParse(evento.fechaStr);
+    if (base == null) return [];
+
+    final DateTime inicio = _soloFecha(base);
+    final DateTime? finRaw = evento.fechaFinStr.isNotEmpty
+        ? DateTime.tryParse(evento.fechaFinStr)
+        : null;
+    final DateTime finEvento = finRaw != null ? _soloFecha(finRaw) : inicio;
+    final int duracionDias = DateTime.utc(finEvento.year, finEvento.month, finEvento.day)
+        .difference(DateTime.utc(inicio.year, inicio.month, inicio.day))
+        .inDays
+        .clamp(0, 365);
+
+    final List<DateTime> fechas = [];
+    final List<DateTime> inicios = _iniciosOcurrencias(
+      evento,
+      limite: _ultimoDia,
+      desdeFecha: _primerDia,
+    );
+    for (final DateTime s in inicios) {
+      for (int d = 0; d <= duracionDias; d++) {
+        final DateTime dia = DateTime(s.year, s.month, s.day + d);
+        if (!dia.isAfter(_ultimoDia)) fechas.add(dia);
+      }
+    }
     return fechas;
   }
 
-  // Programa o actualiza las notificaciones locales segun la opcion "repetir"
-  Future<void> _programarNotificacionesRepeticion(EventoLocalModel evento) async {
-    try {
-      final DateTime? fechaBase = DateTime.tryParse(evento.fechaStr);
-      if (fechaBase == null) return;
+  // ---------------- NOTIFICACIONES REALES ----------------
+  static const int _maxNotifPorEvento = 30;
 
+  // Id estable (no depende de hashCode, que puede cambiar entre ejecuciones)
+  int _idNotificacion(String eventoId, int slot) {
+    int h = 0;
+    for (final int c in eventoId.codeUnits) {
+      h = (h * 31 + c) & 0x3FFFFFF;
+    }
+    return h * 32 + slot; // maximo 2147483647
+  }
+
+  DateTime _momentoRecordatorio(DateTime inicio, String recordatorio) {
+    switch (recordatorio) {
+      case '6 horas antes':
+        return inicio.subtract(const Duration(hours: 6));
+      case '1 dia antes':
+        return DateTime(inicio.year, inicio.month, inicio.day - 1, inicio.hour, inicio.minute);
+      case '2 dias antes':
+        return DateTime(inicio.year, inicio.month, inicio.day - 2, inicio.hour, inicio.minute);
+      case '3 dias antes':
+        return DateTime(inicio.year, inicio.month, inicio.day - 3, inicio.hour, inicio.minute);
+      case '1 semana antes':
+        return DateTime(inicio.year, inicio.month, inicio.day - 7, inicio.hour, inicio.minute);
+      case '1 hora antes':
+      default:
+        return inicio.subtract(const Duration(hours: 1));
+    }
+  }
+
+  String _textoAnticipacion(String recordatorio) {
+    switch (recordatorio) {
+      case '6 horas antes':
+        return 'Faltan 6 horas';
+      case '1 dia antes':
+        return 'Falta 1 día';
+      case '2 dias antes':
+        return 'Faltan 2 días';
+      case '3 dias antes':
+        return 'Faltan 3 días';
+      case '1 semana antes':
+        return 'Falta 1 semana';
+      case '1 hora antes':
+      default:
+        return 'Falta 1 hora';
+    }
+  }
+
+  Future<void> _cancelarNotificacionesEvento(String eventoId,
+      {int desdeSlot = 0}) async {
+    for (int s = desdeSlot; s < _maxNotifPorEvento; s++) {
+      try {
+        await cancelCalendarNotification(_idNotificacion(eventoId, s));
+      } catch (_) {}
+    }
+  }
+
+  // Programa las proximas ocurrencias del evento. Devuelve cuantas quedaron programadas.
+  Future<int> _programarNotificacionesEvento(
+      EventoLocalModel evento, {
+        bool limpiarSobrantes = true,
+      }) async {
+    try {
+      final DateTime ahora = DateTime.now();
       final TimeOfDay horaBase = evento.todoElDia
           ? const TimeOfDay(hour: 9, minute: 0)
           : _parsearHoraInicial(evento.hora, esFin: false);
 
-      final DateTime primeraCita = DateTime(
-        fechaBase.year,
-        fechaBase.month,
-        fechaBase.day,
-        horaBase.hour,
-        horaBase.minute,
+      final List<DateTime> inicios = _iniciosOcurrencias(
+        evento,
+        limite: DateTime(ahora.year, ahora.month, ahora.day + 400),
       );
 
-      final prefs = await SharedPreferences.getInstance();
-      final String logKey = 'notificaciones_repeticion_${evento.id}';
+      final String titulo = _esCumple(evento.tipoEvento)
+          ? 'Cumpleaños: ${evento.titulo}'
+          : evento.titulo;
+      final String cuando =
+      evento.todoElDia ? 'Todo el día' : _formatearHora12(horaBase);
 
-      if (evento.repetir == 'Nunca') {
-        await prefs.remove(logKey);
-        debugPrint(
-          'Notificacion unica programada para "${evento.titulo}" (${primeraCita.toIso8601String()})',
+      int slot = 0;
+      for (final DateTime dia in inicios) {
+        if (slot >= _maxNotifPorEvento) break;
+        final DateTime inicio = DateTime(
+            dia.year, dia.month, dia.day, horaBase.hour, horaBase.minute);
+        final DateTime aviso = _momentoRecordatorio(inicio, evento.recordatorio);
+        if (!aviso.isAfter(ahora)) continue;
+
+        await scheduleCalendarNotification(
+          id: _idNotificacion(evento.id, slot),
+          title: titulo,
+          body:
+          '${_textoAnticipacion(evento.recordatorio)} · ${_formatearFechaCorta(inicio)} · $cuando',
+          scheduledDate: aviso,
         );
-        return;
+        slot++;
       }
 
-      final Map<String, dynamic> planNotificacion = {
-        'eventoId': evento.id,
-        'titulo': evento.titulo,
-        'repetir': evento.repetir,
-        'hora': evento.todoElDia ? 'Todo el dia' : _formatearHora12(horaBase),
-        'conAlarma': evento.recordatorioConAlarma,
-        'proximaFecha': primeraCita.toIso8601String(),
-      };
-      await prefs.setString(logKey, jsonEncode(planNotificacion));
-      debugPrint(
-        'Notificacion recurrente (${evento.repetir}) registrada para "${evento.titulo}"',
-      );
+      if (limpiarSobrantes) {
+        await _cancelarNotificacionesEvento(evento.id, desdeSlot: slot);
+      }
+      return slot;
     } catch (e) {
-      debugPrint('Error al programar notificacion de repeticion: $e');
+      debugPrint('Error al programar notificaciones: $e');
+      return 0;
     }
   }
 
-  // Muestra aviso visual en la app cuando un evento recurrente aplica en el dia seleccionado
-  void _notificarEventosRecurrentesDelDia(DateTime day) {
-    if (!mounted) return;
-    final List<dynamic> eventosHoy = _obtenerEventosDia(day);
-    final List<EventoLocalModel> recurrentesHoy = eventosHoy
-        .whereType<EventoLocalModel>()
-        .where((ev) => ev.repetir != 'Nunca')
-        .toList();
-
-    if (recurrentesHoy.isEmpty) return;
-
-    final EventoLocalModel primero = recurrentesHoy.first;
-    final String etiquetaRepeticion = primero.repetir.toLowerCase();
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        backgroundColor: cardGrey,
-        behavior: SnackBarBehavior.floating,
-        content: Text(
-          'Notificacion ($etiquetaRepeticion): ${primero.titulo} - ${primero.hora}',
-          style: const TextStyle(color: vermilionLight, fontWeight: FontWeight.w600),
-        ),
-        duration: const Duration(seconds: 3),
-      ),
-    );
+  Future<void> _reprogramarNotificaciones() async {
+    for (final EventoLocalModel e
+    in List<EventoLocalModel>.from(_misEventosLocales)) {
+      await _programarNotificacionesEvento(e, limpiarSobrantes: false);
+    }
   }
 
   void _construirMapaCalendario() {
@@ -348,7 +431,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     setState(() {
       _eventosMap = tempMap;
       _isLoading = false;
-      _actualizarDiaSeleccionado(_selectedDay, dispararNotificacion: false);
+      _actualizarDiaSeleccionado(_selectedDay);
     });
   }
 
@@ -357,14 +440,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
     return _eventosMap[norm] ?? [];
   }
 
-  void _actualizarDiaSeleccionado(DateTime day, {bool dispararNotificacion = true}) {
+  void _actualizarDiaSeleccionado(DateTime day) {
     setState(() {
       _selectedDay = day;
       _eventosDelDiaSeleccionado = _obtenerEventosDia(day);
     });
-    if (dispararNotificacion) {
-      _notificarEventosRecurrentesDelDia(day);
-    }
   }
 
   String _formatearFechaCorta(DateTime fecha) {
@@ -452,13 +532,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
 
     const List<Map<String, dynamic>> tiposEvento = [
       {'label': 'Evento', 'icon': Icons.list_alt},
-      {'label': 'Cumpleanos', 'icon': Icons.cake},
-      {'label': 'Aniversario', 'icon': Icons.bookmark},
+      {'label': 'Cumpleaños', 'icon': Icons.cake},
       {'label': 'Cuenta reg..', 'icon': Icons.hourglass_empty},
     ];
 
-    const List<String> opcionesRepetir = [
-      'Nunca',
+    const List<String> frecuenciasRepetir = [
       'Todos los dias',
       'Cada semana',
       'Cada mes',
@@ -466,14 +544,16 @@ class _CalendarScreenState extends State<CalendarScreen> {
     ];
 
     const List<String> opcionesRecordatorio = [
-      'Cuando el evento inicia',
-      '5 minutos antes',
-      '15 minutos antes',
-      '30 minutos antes',
       '1 hora antes',
+      '6 horas antes',
+      '1 dia antes',
+      '2 dias antes',
+      '3 dias antes',
+      '1 semana antes',
     ];
 
     String tipoSeleccionado = eventoAEditar?.tipoEvento ?? 'Evento';
+    if (tipoSeleccionado == 'Cumpleanos') tipoSeleccionado = 'Cumpleaños';
     if (!tiposEvento.any((t) => t['label'] == tipoSeleccionado)) {
       tipoSeleccionado = 'Evento';
     }
@@ -492,17 +572,34 @@ class _CalendarScreenState extends State<CalendarScreen> {
         ? _parsearHoraInicial(eventoAEditar!.horaFin, esFin: true)
         : _parsearHoraInicial(eventoAEditar?.hora, esFin: true);
 
-    String repetir = opcionesRepetir.contains(eventoAEditar?.repetir)
+    // repetir: 'Nunca' = No; cualquier frecuencia = Si
+    String repetir = frecuenciasRepetir.contains(eventoAEditar?.repetir)
         ? eventoAEditar!.repetir
         : 'Nunca';
+    String ultimaFrecuencia = repetir == 'Nunca' ? 'Cada semana' : repetir;
     String recordatorio =
     opcionesRecordatorio.contains(eventoAEditar?.recordatorio)
         ? eventoAEditar!.recordatorio
-        : 'Cuando el evento inicia';
+        : '1 hora antes';
     bool recordatorioConAlarma = eventoAEditar?.recordatorioConAlarma ?? false;
 
     void cerrarTeclado() {
       FocusManager.instance.primaryFocus?.unfocus();
+    }
+
+    // Si "Hasta" queda antes que "Desde" (ej. 6:30 a. m. -> 5:30 a. m. el mismo dia),
+    // "Desde" pasa automaticamente un dia atras.
+    void normalizarRango() {
+      if (fechaHasta.isBefore(fechaDesde)) fechaHasta = fechaDesde;
+      if (todoElDia) return;
+      final DateTime inicio = DateTime(fechaDesde.year, fechaDesde.month,
+          fechaDesde.day, horaDesde.hour, horaDesde.minute);
+      final DateTime fin = DateTime(fechaHasta.year, fechaHasta.month,
+          fechaHasta.day, horaHasta.hour, horaHasta.minute);
+      if (fin.isBefore(inicio)) {
+        fechaDesde =
+            DateTime(fechaDesde.year, fechaDesde.month, fechaDesde.day - 1);
+      }
     }
 
     showModalBottomSheet<void>(
@@ -539,12 +636,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 setModalState(() {
                   if (esInicio) {
                     fechaDesde = picked;
-                    if (fechaHasta.isBefore(fechaDesde)) {
-                      fechaHasta = fechaDesde;
-                    }
                   } else {
-                    fechaHasta = picked.isBefore(fechaDesde) ? fechaDesde : picked;
+                    fechaHasta = picked;
                   }
+                  normalizarRango();
                 });
               }
             }
@@ -573,6 +668,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                   } else {
                     horaHasta = picked;
                   }
+                  normalizarRango();
                 });
               }
             }
@@ -684,6 +780,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                 ),
                                 onPressed: () async {
                                   if (tituloController.text.trim().isEmpty) return;
+                                  normalizarRango();
+                                  if (_esCumple(tipoSeleccionado)) {
+                                    repetir = 'Cada ano';
+                                  }
 
                                   String fechaFmt =
                                       "${fechaDesde.year}-${fechaDesde.month.toString().padLeft(2, '0')}-${fechaDesde.day.toString().padLeft(2, '0')}";
@@ -742,24 +842,27 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                   }
 
                                   cerrarTeclado();
-                                  await _programarNotificacionesRepeticion(
-                                      eventoGuardado);
                                   await _guardarEventosLocales();
+                                  final int programadas =
+                                  await _programarNotificacionesEvento(
+                                      eventoGuardado);
                                   if (!mounted) return;
+                                  final messenger =
+                                  ScaffoldMessenger.of(this.context);
                                   Navigator.pop(modalContext);
 
-                                  if (repetir != 'Nunca') {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        backgroundColor: cardGrey,
-                                        content: Text(
-                                          'Notificaciones activadas: se repetira "$repetir"',
-                                          style: const TextStyle(
-                                              color: vermilionLight),
-                                        ),
+                                  messenger.showSnackBar(
+                                    SnackBar(
+                                      backgroundColor: cardGrey,
+                                      content: Text(
+                                        programadas > 0
+                                            ? 'Recordatorio programado: $recordatorio'
+                                            : 'Evento guardado (el recordatorio ya pasó para esa fecha)',
+                                        style: const TextStyle(
+                                            color: vermilionLight),
                                       ),
-                                    );
-                                  }
+                                    ),
+                                  );
                                 },
                                 child: Text(
                                   eventoAEditar == null ? 'Guardar' : 'Actualizar',
@@ -772,7 +875,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       ),
                       const SizedBox(height: 14),
 
-                      // Fila superior de 4 tipos: Evento, Cumpleanos, Aniversario, Cuenta reg..
+                      // Fila superior de tipos: Evento, Cumpleaños, Cuenta reg..
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceAround,
                         children: tiposEvento.map((item) {
@@ -787,7 +890,17 @@ class _CalendarScreenState extends State<CalendarScreen> {
                               borderRadius: BorderRadius.circular(10),
                               onTap: () {
                                 cerrarTeclado();
-                                setModalState(() => tipoSeleccionado = label);
+                                setModalState(() {
+                                  final bool eraCumple = _esCumple(tipoSeleccionado);
+                                  tipoSeleccionado = label;
+                                  if (_esCumple(label)) {
+                                    todoElDia = true;
+                                    repetir = 'Cada ano';
+                                  } else if (eraCumple) {
+                                    repetir = 'Nunca';
+                                  }
+                                  normalizarRango();
+                                });
                               },
                               child: Padding(
                                 padding: const EdgeInsets.symmetric(vertical: 6),
@@ -871,7 +984,10 @@ class _CalendarScreenState extends State<CalendarScreen> {
                                     inactiveTrackColor: surfaceBlack,
                                     onChanged: (v) {
                                       cerrarTeclado();
-                                      setModalState(() => todoElDia = v);
+                                      setModalState(() {
+                                        todoElDia = v;
+                                        normalizarRango();
+                                      });
                                     },
                                   ),
                                 ],
@@ -1000,7 +1116,120 @@ class _CalendarScreenState extends State<CalendarScreen> {
                       ),
                       const SizedBox(height: 12),
 
-                      // Tarjeta: Repetir
+                      // Tarjeta: Repetir (Si / No)
+                      Container(
+                        decoration: BoxDecoration(
+                          color: cardGrey,
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: borderGrey, width: 1.5),
+                        ),
+                        child: Column(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 16, vertical: 8),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  const Text(
+                                    'Repetir',
+                                    style: TextStyle(
+                                        color: Colors.white, fontSize: 15),
+                                  ),
+                                  Row(
+                                    children: [
+                                      Text(
+                                        (_esCumple(tipoSeleccionado) ||
+                                            repetir != 'Nunca')
+                                            ? 'Sí'
+                                            : 'No',
+                                        style: const TextStyle(
+                                          color: vermilionLight,
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Switch(
+                                        value: _esCumple(tipoSeleccionado) ||
+                                            repetir != 'Nunca',
+                                        activeThumbColor: Colors.white,
+                                        activeTrackColor: vermilionPrimary,
+                                        inactiveThumbColor: Colors.grey.shade400,
+                                        inactiveTrackColor: surfaceBlack,
+                                        onChanged: _esCumple(tipoSeleccionado)
+                                            ? null
+                                            : (v) {
+                                          cerrarTeclado();
+                                          setModalState(() => repetir =
+                                          v ? ultimaFrecuencia : 'Nunca');
+                                        },
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (_esCumple(tipoSeleccionado))
+                              Padding(
+                                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                                child: Text(
+                                  'Los cumpleaños se repiten cada año el mismo día y mes.',
+                                  style: TextStyle(
+                                      color: Colors.grey.shade400, fontSize: 12),
+                                ),
+                              )
+                            else if (repetir != 'Nunca') ...[
+                              const Divider(color: borderGrey, height: 1),
+                              InkWell(
+                                borderRadius: const BorderRadius.vertical(
+                                    bottom: Radius.circular(18)),
+                                onTap: () => elegirOpcionLista(
+                                  titulo: 'Frecuencia',
+                                  opciones: frecuenciasRepetir,
+                                  actual: repetir,
+                                  onSelect: (val) => setModalState(() {
+                                    repetir = val;
+                                    ultimaFrecuencia = val;
+                                  }),
+                                ),
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 16, vertical: 14),
+                                  child: Row(
+                                    mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      const Text(
+                                        'Frecuencia',
+                                        style: TextStyle(
+                                            color: Colors.white, fontSize: 15),
+                                      ),
+                                      Row(
+                                        children: [
+                                          Text(
+                                            repetir,
+                                            style: TextStyle(
+                                              color: Colors.grey.shade300,
+                                              fontSize: 13,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 6),
+                                          const Icon(Icons.chevron_right,
+                                              color: vermilionLight),
+                                        ],
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+
+                      // Tarjeta: Recordatorios
                       Container(
                         decoration: BoxDecoration(
                           color: cardGrey,
@@ -1010,10 +1239,11 @@ class _CalendarScreenState extends State<CalendarScreen> {
                         child: InkWell(
                           borderRadius: BorderRadius.circular(18),
                           onTap: () => elegirOpcionLista(
-                            titulo: 'Repetir',
-                            opciones: opcionesRepetir,
-                            actual: repetir,
-                            onSelect: (val) => setModalState(() => repetir = val),
+                            titulo: 'Recordatorios',
+                            opciones: opcionesRecordatorio,
+                            actual: recordatorio,
+                            onSelect: (val) =>
+                                setModalState(() => recordatorio = val),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
@@ -1022,18 +1252,17 @@ class _CalendarScreenState extends State<CalendarScreen> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 const Text(
-                                  'Repetir',
+                                  'Recordatorios',
                                   style: TextStyle(
                                       color: Colors.white, fontSize: 15),
                                 ),
                                 Row(
                                   children: [
                                     Text(
-                                      repetir,
-                                      style: const TextStyle(
-                                        color: vermilionLight,
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w500,
+                                      recordatorio,
+                                      style: TextStyle(
+                                        color: Colors.grey.shade300,
+                                        fontSize: 13,
                                       ),
                                     ),
                                     const SizedBox(width: 6),
@@ -1044,86 +1273,6 @@ class _CalendarScreenState extends State<CalendarScreen> {
                               ],
                             ),
                           ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Tarjeta: Recordatorios + Recordatorios con alarma
-                      Container(
-                        decoration: BoxDecoration(
-                          color: cardGrey,
-                          borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: borderGrey, width: 1.5),
-                        ),
-                        child: Column(
-                          children: [
-                            InkWell(
-                              borderRadius: const BorderRadius.vertical(
-                                  top: Radius.circular(18)),
-                              onTap: () => elegirOpcionLista(
-                                titulo: 'Recordatorios',
-                                opciones: opcionesRecordatorio,
-                                actual: recordatorio,
-                                onSelect: (val) =>
-                                    setModalState(() => recordatorio = val),
-                              ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 16, vertical: 14),
-                                child: Row(
-                                  mainAxisAlignment:
-                                  MainAxisAlignment.spaceBetween,
-                                  children: [
-                                    const Text(
-                                      'Recordatorios',
-                                      style: TextStyle(
-                                          color: Colors.white, fontSize: 15),
-                                    ),
-                                    Row(
-                                      children: [
-                                        Text(
-                                          recordatorio,
-                                          style: TextStyle(
-                                            color: Colors.grey.shade300,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        const Icon(Icons.chevron_right,
-                                            color: vermilionLight),
-                                      ],
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 16, vertical: 8),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                children: [
-                                  const Text(
-                                    'Recordatorios con alarma',
-                                    style: TextStyle(
-                                        color: Colors.white, fontSize: 15),
-                                  ),
-                                  Switch(
-                                    value: recordatorioConAlarma,
-                                    activeThumbColor: Colors.white,
-                                    activeTrackColor: vermilionPrimary,
-                                    inactiveThumbColor: Colors.grey.shade400,
-                                    inactiveTrackColor: surfaceBlack,
-                                    onChanged: (v) {
-                                      cerrarTeclado();
-                                      setModalState(
-                                              () => recordatorioConAlarma = v);
-                                    },
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -1188,8 +1337,7 @@ class _CalendarScreenState extends State<CalendarScreen> {
     setState(() {
       _misEventosLocales.removeWhere((e) => e.id == evento.id);
     });
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('notificaciones_repeticion_${evento.id}');
+    await _cancelarNotificacionesEvento(evento.id);
     await _guardarEventosLocales();
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -1225,10 +1373,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
                 border: Border.all(color: borderGrey, width: 1.5),
               ),
               child: TableCalendar(
-                firstDay: DateTime(2026, 1, 1),
-                lastDay: DateTime(2026, 12, 31),
+                firstDay: _primerDia,
+                lastDay: _ultimoDia,
                 focusedDay: _focusedDay,
                 calendarFormat: _calendarFormat,
+                // Sin swipe propio: asi deslizar cambia de pantalla (los meses se cambian con las flechas)
+                availableGestures: AvailableGestures.none,
                 locale: 'es_ES',
                 headerStyle: const HeaderStyle(
                   formatButtonVisible: false,

@@ -1,0 +1,56 @@
+name: Build and Release Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    name: Compilar APK de With Time
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Configurar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Instalar dependencias de Flutter
+        run: flutter pub get
+
+      - name: Compilar APK Release
+        run: flutter build apk --release
+
+      - name: Renombrar APK
+        run: cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/WithTime.apk
+
+      - name: Publicar Release en GitHub
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: With Time v1.0.${{ github.run_number }}
+          body: |
+            ### With Time v1.0.${{ github.run_number }}
+
+            Compilación generada automáticamente mediante GitHub Actions desde la rama `main`.
+
+            - **Plataforma:** Android (`.apk`)
+            - **Commit:** `${{ github.sha }}`
+
+            Descargue el archivo `WithTime.apk` adjunto para instalar la aplicación en su dispositivo Android.
+          files: build/app/outputs/flutter-apk/WithTime.apk

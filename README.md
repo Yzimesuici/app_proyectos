@@ -10,3 +10,8 @@ Este es la carpeta mas desordenada que veras, tiene IA en todas partes y una apl
 
 :p
 
+# Perfiles:
+
+https://steamcommunity.com/profiles/76561199656394734/
+
+https://www.instagram.com/aca_diego_fr?dmpr=MW02MzgwamhtMHNyNg==

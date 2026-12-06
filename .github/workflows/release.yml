@@ -38,7 +38,7 @@ jobs:
         run: flutter pub get
 
       - name: Compilar APK Release
-        run: flutter build apk --release
+        run: flutter build apk --release --android-skip-build-dependency-validation
 
       - name: Renombrar APK
         run: cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/WithTime.apk

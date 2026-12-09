@@ -33,7 +33,7 @@ La versión final y funcional de la aplicación **With Time** se encuentra dentr
 
 ## Perfiles y Contacto
 
-[![Instagram](https://www.instagram.com/aca_diego.fr?dmpr=MW02MzgwamhtMHNyNg==)
-[![Steam](https://steamcommunity.com/profiles/76561199656394734/)
+https://www.instagram.com/aca_diego_fr?dmpr=MW02MzgwamhtMHNyNg==
+https://steamcommunity.com/profiles/76561199656394734/
 
 IA como sufro

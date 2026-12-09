@@ -1,17 +1,21 @@
-name: Build and Release Android APK
+name: Build and Release Android APK & iOS IPA
 
 on:
   push:
     branches:
-      - main
+      - master
   workflow_dispatch:
 
 permissions:
   contents: write
 
+defaults:
+  run:
+    working-directory: with_time_final
+
 jobs:
   build-apk:
-    name: Compilar APK de With Time
+    name: Compilar APK (Android)
     runs-on: ubuntu-latest
 
     steps:
@@ -34,12 +38,69 @@ jobs:
         run: flutter pub get
 
       - name: Compilar APK Release
-        run: flutter build apk --release
+        run: flutter build apk --release --android-skip-build-dependency-validation
 
       - name: Renombrar APK
         run: cp build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/WithTime.apk
 
-      - name: Publicar Release en GitHub
+      - name: Subir APK como artefacto temporal
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-apk
+          path: with_time_final/build/app/outputs/flutter-apk/WithTime.apk
+
+  build-ipa:
+    name: Compilar IPA sin firma (iOS)
+    runs-on: macos-latest
+
+    steps:
+      - name: Clonar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Instalar dependencias de Flutter
+        run: flutter pub get
+
+      - name: Compilar iOS sin firma (.app)
+        run: flutter build ios --release --no-codesign
+
+      - name: Empaquetar Payload en WithTime.ipa
+        run: |
+          mkdir -p build/ios/ipa/Payload
+          cp -r build/ios/iphoneos/Runner.app build/ios/ipa/Payload/
+          cd build/ios/ipa
+          zip -r -y WithTime.ipa Payload
+
+      - name: Subir IPA como artefacto temporal
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-ipa
+          path: with_time_final/build/ios/ipa/WithTime.ipa
+
+  publish-release:
+    name: Publicar Release en GitHub
+    needs: [build-apk, build-ipa]
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Descargar APK
+        uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+          path: release-assets
+
+      - name: Descargar IPA
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-ipa
+          path: release-assets
+
+      - name: Publicar Release con APK e IPA
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
@@ -47,10 +108,11 @@ jobs:
           body: |
             ### With Time v1.0.${{ github.run_number }}
 
-            Compilación generada automáticamente mediante GitHub Actions desde la rama `main`.
+            Compilación multiplataforma generada automáticamente mediante GitHub Actions desde la rama `master`.
 
-            - **Plataforma:** Android (`.apk`)
+            - **Android:** `WithTime.apk`
+            - **iOS (sin firma / sideload):** `WithTime.ipa`
             - **Commit:** `${{ github.sha }}`
-
-            Descargue el archivo `WithTime.apk` adjunto para instalar la aplicación en su dispositivo Android.
-          files: build/app/outputs/flutter-apk/WithTime.apk
+          files: |
+            release-assets/WithTime.apk
+            release-assets/WithTime.ipa

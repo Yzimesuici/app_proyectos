@@ -1,8 +1,6 @@
 # app_proyectos
 
-# app_proyectos
-
-Repositorio general de prácticas y proyectos de desarrollo móvil en **Flutter / Dart**[cite: 14].
+Repositorio general de prácticas y proyectos de desarrollo móvil en **Flutter / Dart**.
 
 ---
 
@@ -19,23 +17,23 @@ La versión final y funcional de la aplicación **With Time** se encuentra dentr
 
 | Carpeta | Descripción |
 | :--- | :--- |
-| [`with_time_final/`](./with_time_final) | **Versión final de la aplicación With Time** (alarmas con tonos personalizados, calendario con eventos recurrentes y mapa)[cite: 14]. |
-| [`with_time/`](./with_time) | Versión preliminar / iteración anterior del proyecto[cite: 14]. |
-| [`Test_1/trying_flutter/`](./Test_1/trying_flutter) | Prácticas iniciales y pruebas de entorno en Flutter[cite: 14]. |
-| [`.github/workflows/`](./.github/workflows) | Flujo de integración continua (CI/CD) para compilar y publicar el `.apk` automáticamente[cite: 14]. |
+| [`with_time_final/`](./with_time_final) | **Versión final de la aplicación With Time** (alarmas con tonos personalizados, calendario con eventos recurrentes y mapa). |
+| [`with_time/`](./with_time) | Versión preliminar / iteración anterior del proyecto. |
+| [`Test_1/trying_flutter/`](./Test_1/trying_flutter) | Prácticas iniciales y pruebas de entorno en Flutter. |
+| [`.github/workflows/`](./.github/workflows) | Flujo de integración continua (CI/CD) para compilar y publicar el `.apk` automáticamente. |
 
 ---
 
 ## Notas del Autor
 
-* **Para evaluación académica:** El proyecto completo, código fuente actualizado y documentación se encuentran en [`with_time_final/`](./with_time_final), y el ejecutable más reciente está disponible en [**Releases**](https://github.com/Yzimesuici/app_proyectos/releases)[cite: 14].
-* **Para visitantes:** Este repositorio conserva el historial completo de pruebas y evolución del proyecto; si deseas probar la app o tomar el código como referencia, ve directamente a `with_time_final/`[cite: 14].
+* **Para evaluación académica:** El proyecto completo, código fuente actualizado y documentación se encuentran en [`with_time_final/`](./with_time_final), y el ejecutable más reciente está disponible en [**Releases**](https://github.com/Yzimesuici/app_proyectos/releases).
+* **Para visitantes:** Este repositorio conserva el historial completo de pruebas y evolución del proyecto; si deseas probar la app o tomar el código como referencia, ve directamente a `with_time_final/`.
 
 ---
 
 ## Perfiles y Contacto
 
-[![Instagram](https://img.shields.io/badge/Instagram-@aca__diego.fr-E4405F?style=for-the-badge&logo=instagram&logoColor=white)](https://www.instagram.com/aca_diego.fr?dmpr=MW02MzgwamhtMHNyNg==)
-[![Steam](https://img.shields.io/badge/Steam-Perfil_Oficial-171A21?style=for-the-badge&logo=steam&logoColor=white)](https://steamcommunity.com/profiles/76561199656394734/)
+[![Instagram](https://www.instagram.com/aca_diego.fr?dmpr=MW02MzgwamhtMHNyNg==)
+[![Steam](https://steamcommunity.com/profiles/76561199656394734/)
 
 IA como sufro
